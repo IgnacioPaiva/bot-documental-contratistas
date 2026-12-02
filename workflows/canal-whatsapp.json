@@ -1,0 +1,581 @@
+{
+  "name": "Bot - Canal WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "cliente-whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e15e9982-ccf8-4518-93c8-08697c671f6d",
+      "name": "Verificación de Meta",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -260
+      ],
+      "webhookId": "f0fb675d-cee3-4cc1-a6bf-83bf36b0c9ad"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {}
+      },
+      "id": "0d268693-6be7-4756-bb82-e947a11fd176",
+      "name": "Devolver challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        -260
+      ],
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cliente-whatsapp",
+        "options": {}
+      },
+      "id": "60779116-3778-42b6-9943-f7c7a6c921c1",
+      "name": "WhatsApp",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "bb8284cb-8b8a-4c55-924f-06e07a41b1e2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convierte el webhook de WhatsApp (Cloud API de Meta) al contrato del núcleo. El núcleo no sabe de qué canal viene.\n// Meta también manda avisos de estado (enviado, entregado, leído): ésos no traen \"messages\" y se ignoran.\nconst PHONE_NUMBER_ID = '<PHONE_NUMBER_ID>'; // número de prueba de Meta (app de desarrollo)\nconst GRAPH = 'v25.0';                       // versión de la Graph API\nconst CHAT_ADMIN = '<TELEGRAM_CHAT_ID_ADMIN>';             // Telegram del administrador: avisos de \"pedido sin acceso\"\nconst MODO_PRUEBA = true;                    // número de prueba de Meta (ver paraResponder). En producción: false\n\n// Argentina: WhatsApp manda los celulares como 549 + área + número. Con el número de prueba de Meta,\n// la respuesta sólo se acepta en el formato viejo, 54 + área + 15 + número (con 549 o 54 da 131030,\n// \"Recipient phone number not in allowed list\"). Con una línea real se responde al número tal como llega.\n// Áreas de 2 y 3 dígitos; el resto son de 4 (la numeración argentina no tiene prefijos ambiguos).\nconst AREAS_CORTAS = ['11', '220', '221', '223', '230', '236', '237', '249', '260', '261', '263', '264', '266', '280',\n  '291', '294', '297', '298', '299', '336', '341', '342', '343', '345', '348', '351', '353', '358', '362', '364', '370',\n  '376', '379', '380', '381', '383', '385', '387', '388'];\nconst paraResponder = (waId) => {\n  const ar = /^549(\\d{10})$/.exec(waId);\n  if (!MODO_PRUEBA || !ar) return waId;\n  const n = ar[1];\n  const area = AREAS_CORTAS.find(a => n.startsWith(a)) || n.slice(0, 4);\n  return '54' + area + '15' + n.slice(area.length);\n};\n\nconst b = $input.first().json.body || {};\nconst v = (((b.entry || [])[0] || {}).changes || [])[0]?.value || {};\nconst m = (v.messages || [])[0];\nif (!m || (v.metadata || {}).phone_number_id !== PHONE_NUMBER_ID) return [];\n\nconst contacto = (v.contacts || []).find(c => c.wa_id === m.from) || (v.contacts || [])[0] || {};\nlet texto = m.type === 'text' ? String((m.text || {}).body || '').trim() : '';\nconst hoy = new Date().toLocaleString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 10).replace(/-/g, '');\n\nreturn [{ json: {\n  trace_id: `trc_${hoy}_wa${String(m.id || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(-12)}`,\n  canal: 'whatsapp',\n  user_id: String(contacto.wa_id || m.from || ''),\n  nombre: ((contacto.profile || {}).name || '').slice(0, 100),\n  texto: texto.slice(0, 1000),\n  archivo: null,\n  // Para el canal, no para el núcleo:\n  to: paraResponder(String(m.from || '')),\n  message_id: m.id || '',\n  phone_number_id: PHONE_NUMBER_ID,\n  graph: GRAPH,\n  chat_admin: CHAT_ADMIN,\n  es_texto: !!texto,\n} }];"
+      },
+      "id": "d37a9a95-3368-47ad-935f-94feace55b61",
+      "name": "Normalizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ],
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e2489d8e-db70-4eb1-8b42-38b65eef0bc9",
+              "leftValue": "={{ $json.es_texto }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a3e63dc6-521c-4573-b60c-3390de4fc149",
+      "name": "¿Es texto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        200
+      ],
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Normalizar').first().json.graph + '/' + $('Normalizar').first().json.phone_number_id + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'text', text: { body: 'Por ahora sólo leo mensajes de texto. Escribime qué documento necesitás, por ejemplo: _el F931 de octubre_.', preview_url: false } }) }}",
+        "options": {}
+      },
+      "id": "437f3aa3-ba51-4d27-aaa5-724bba6d5545",
+      "name": "Sólo texto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        420
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Cliente - WhatsApp (dev)"
+        }
+      },
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Normalizar').first().json.graph + '/' + $('Normalizar').first().json.phone_number_id + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: $('Normalizar').first().json.message_id, typing_indicator: { type: 'text' } }) }}",
+        "options": {}
+      },
+      "id": "271c052d-49b5-4f91-b7ad-5c9c285b3778",
+      "name": "Escribiendo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -60
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Cliente - WhatsApp (dev)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2f3880e0-e645-4838-91f9-df354bd9249e",
+      "name": "Núcleo",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        200
+      ],
+      "onError": "continueErrorOutput",
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "jsCode": "// El núcleo escribe en HTML de Telegram; WhatsApp usa *negrita* y _cursiva_ y no entiende etiquetas.\nconst aWhatsApp = s => String(s || '')\n  .replace(/<a [^>]*href=\"([^\"]*)\"[^>]*>(.*?)<\\/a>/g, '$2 ($1)')\n  .replace(/<\\/?b>/g, '*').replace(/<\\/?i>/g, '_').replace(/<\\/?code>/g, '')\n  .replace(/<[^>]+>/g, '')\n  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&amp;/g, '&');\n// Se conserva el binario: los items de tipo \"archivo\" traen el PDF en binary.data.\nreturn $input.all().map(it => ({ json: { ...it.json, texto_wa: aWhatsApp(it.json.texto) }, ...(it.binary ? { binary: it.binary } : {}) }));"
+      },
+      "id": "d8154aed-728c-41b0-99da-e642ca40e3a6",
+      "name": "Formato WhatsApp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        100
+      ],
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f282d4ed-f7b5-4227-974e-cbc8fd3d55e5",
+              "leftValue": "={{ $json.tipo !== 'archivo' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "89cbd9fc-12f4-487e-945e-909b03209d43",
+      "name": "¿Archivo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        100
+      ],
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f0fc0f3e-0d60-4230-93c7-e00552e86e7d",
+              "leftValue": "={{ $json.tipo === 'aviso_admin' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5fb1b983-877d-4277-bb72-17867127873d",
+      "name": "¿Aviso?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ],
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalizar').first().json.chat_admin }}",
+        "text": "={{ '<b>[WhatsApp]</b> ' + $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "8b64627c-8d62-44ed-b0ff-fcce57373fae",
+      "name": "Avisar al administrador",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        -200
+      ],
+      "webhookId": null,
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Cliente - Telegram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Normalizar').first().json.graph + '/' + $('Normalizar').first().json.phone_number_id + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'text', text: { body: $json.texto_wa, preview_url: false } }) }}",
+        "options": {}
+      },
+      "id": "68d8ecea-7246-46ab-a7ad-19d5826cca29",
+      "name": "Mandar texto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Cliente - WhatsApp (dev)"
+        }
+      },
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Normalizar').first().json.graph + '/' + $('Normalizar').first().json.phone_number_id + '/media' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "messaging_product",
+              "value": "whatsapp"
+            },
+            {
+              "name": "type",
+              "value": "={{ $binary.data.mimeType || 'application/octet-stream' }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "84798fa0-47d8-42a8-9f64-14abf03fb075",
+      "name": "Subir archivo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Cliente - WhatsApp (dev)"
+        }
+      },
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Normalizar').first().json.graph + '/' + $('Normalizar').first().json.phone_number_id + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'document', document: { id: $json.id, filename: $('¿Archivo?').item.json.nombre } }) }}",
+        "options": {}
+      },
+      "id": "5e190501-7ae1-495c-9b45-5ec3dc6aee36",
+      "name": "Mandar archivo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Cliente - WhatsApp (dev)"
+        }
+      },
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://graph.facebook.com/' + $('Normalizar').first().json.graph + '/' + $('Normalizar').first().json.phone_number_id + '/messages' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'text', text: { body: 'Tuve un problema para resolver tu pedido. Ya le avisé a Ignacio; probá de nuevo en un rato.', preview_url: false } }) }}",
+        "options": {}
+      },
+      "id": "d69fac78-5496-48a0-adb4-27111d120e69",
+      "name": "Disculpa",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Cliente - WhatsApp (dev)"
+        }
+      },
+      "webhookId": null
+    },
+    {
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ 'Falló el núcleo. trace_id ' + $('Normalizar').first().json.trace_id }}"
+      },
+      "id": "ac4dede4-58d9-4a38-aeb4-3bb031c57a02",
+      "name": "Fallo del núcleo",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        400
+      ],
+      "webhookId": null
+    }
+  ],
+  "connections": {
+    "Verificación de Meta": {
+      "main": [
+        [
+          {
+            "node": "Devolver challenge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar": {
+      "main": [
+        [
+          {
+            "node": "¿Es texto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es texto?": {
+      "main": [
+        [
+          {
+            "node": "Escribiendo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Núcleo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sólo texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Núcleo": {
+      "main": [
+        [
+          {
+            "node": "Formato WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Disculpa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formato WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "¿Archivo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Archivo?": {
+      "main": [
+        [
+          {
+            "node": "¿Aviso?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Subir archivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Aviso?": {
+      "main": [
+        [
+          {
+            "node": "Avisar al administrador",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mandar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subir archivo": {
+      "main": [
+        [
+          {
+            "node": "Mandar archivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disculpa": {
+      "main": [
+        [
+          {
+            "node": "Fallo del núcleo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {},
+  "tags": []
+}

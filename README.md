@@ -1,6 +1,6 @@
 # Bot documental para contratistas
 
-Un asistente por Telegram que le entrega a una empresa contratista sus documentos fiscales,
+Un asistente por WhatsApp y Telegram que le entrega a una empresa contratista sus documentos fiscales,
 laborales y de seguridad **al instante y sin errores**, y le arma el **legajo mensual** que le
 exigen las operadoras de Oil & Gas.
 
@@ -8,8 +8,9 @@ Proyecto real, en producción, para una empresa de servicios de la cuenca neuqui
 Construido con **n8n**, documentado como se construyó: qué se decidió, por qué, y qué se
 rompió en el camino.
 
-> **Estado:** fase 0 terminada — infraestructura de producción, bot conectado, backups
-> cifrados con restauración probada y alertas de fallas. Próximo: el MVP (fase 1).
+> **Estado:** fase 0 terminada (infraestructura, backups cifrados con restauración probada,
+> alertas). Fase 1 en curso: el bot entrega documentos por Telegram en producción, con un
+> modelo de IA de respaldo en otro proveedor. El canal de WhatsApp funciona en desarrollo.
 
 ---
 
@@ -28,7 +29,7 @@ todos los meses, y es fácil mandar el F.931 de mayo cuando pedían el de junio.
 
 ## La solución
 
-Un bot de Telegram (después WhatsApp) al que se le pide en lenguaje natural:
+Un bot de WhatsApp y Telegram al que se le pide en lenguaje natural:
 
 - *"Mandame el 931 de junio"* → recibe el PDF exacto.
 - *"Armame el legajo de septiembre"* → recibe un ZIP con lo que hay, y la lista de lo que falta.
@@ -47,8 +48,10 @@ Mientras tanto, la carga es mínima: la contadora descarga, renombra con una con
 
 ```mermaid
 flowchart LR
-    U["👤 Usuario<br/>(Telegram)"] -->|mensaje| TG[Telegram]
+    U["👤 Usuario"] -->|mensaje| TG[Telegram]
+    U -->|mensaje| WA["WhatsApp<br/>(Cloud API de Meta)"]
     TG -->|webhook HTTPS| CF
+    WA -->|webhook HTTPS| CF
 
     subgraph CF["☁️ Cloudflare"]
         direction TB
@@ -65,14 +68,16 @@ flowchart LR
     end
 
     N8N -->|catálogo exacto<br/>tipo + período| GD["📁 Google Drive<br/>+ catálogo en Sheets"]
-    N8N -->|"sólo el texto del pedido"| LLM["🤖 Modelo de IA"]
+    N8N -->|"sólo el texto del pedido"| LLM["🤖 Gemini<br/>(principal)"]
+    N8N -.->|"si Gemini falla"| LLM2["🤖 Groq<br/>(respaldo, retención cero)"]
     BK -->|cifrado| R2["🔒 Cloudflare R2 (UE)<br/>30 días"]
     N8N -.->|fallas| AL["🚨 Bot de alertas"]
     BK -.->|fallas| AL
 ```
 
 **Cómo viaja un pedido:** el mensaje entra por un webhook público (lo único abierto), pasa por
-el túnel de Cloudflare hasta n8n, el modelo de IA interpreta *qué* documento se pide, una
+el túnel de Cloudflare hasta n8n, un workflow de canal (uno por Telegram, otro por WhatsApp)
+lo normaliza y llama al mismo núcleo, el modelo de IA interpreta *qué* documento se pide, una
 búsqueda **exacta** en el catálogo encuentra el archivo, y el archivo va **del Drive al chat
 sin pasar por el modelo**.
 
@@ -87,7 +92,9 @@ Las más importantes; el detalle y las alternativas descartadas están en
 | **El modelo nunca ve el contenido de lo que entrega** | El archivo va directo del Drive al chat. Un recibo de sueldo no le llega a ningún proveedor de IA. |
 | **Lista blanca por `user_id` numérico de Telegram** | Un bot de Telegram es público. El `@username` se puede cambiar; el ID no. |
 | **Permisos por tercero, con invitaciones de un solo uso** | Una operadora tiene derecho a ver el F.931 de su contratista; otro proveedor no. Una clave compartida se reenvía y no se sabe quién la usó. |
-| **Canal separado del núcleo** | El workflow de Telegram sólo normaliza el mensaje. Sumar WhatsApp no toca la lógica. |
+| **Canal separado del núcleo** | Cada canal sólo normaliza el mensaje. Sumar WhatsApp no tocó la lógica. |
+| **Una llamada al modelo, con respaldo en otro proveedor** | El modelo devuelve un JSON de esquema fijo y el código hace el resto. Si Gemini está saturado, responde Groq: una caída tiene que coincidir en los dos. |
+| **WhatsApp primero en la experiencia del cliente** | En Argentina se usa WhatsApp; Telegram genera desconfianza. La fricción pesa más que cualquier funcionalidad. |
 | **Cero puertos abiertos para n8n** | Cloudflare Tunnel sale desde el servidor. Desde internet no hay forma de llegar a n8n salvo por Cloudflare. |
 | **Servidor y backups en la Unión Europea** | La UE tiene protección "adecuada" para la Ley 25.326 de datos personales; EE. UU. no. Son datos de empleados. |
 
@@ -101,16 +108,17 @@ Las más importantes; el detalle y las alternativas descartadas están en
 3. **Bot**: lista blanca por `user_id`, sin grupos, niveles de acceso por tipo de documento y
    registro de cada pedido con `trace_id`.
 4. **Datos**: el modelo de IA sólo ve el texto del pedido. Nada con datos personales se indexa
-   en un RAG.
+   en un RAG. El proveedor de respaldo tiene la retención de datos desactivada.
 5. **Backups**: diarios, **cifrados con [age](https://age-encryption.org) antes de salir del
    servidor**. El servidor sólo tiene la clave pública: aunque alguien entrara al servidor o al
    bucket, no podría leer ningún backup.
-6. **Alertas**: cualquier falla de n8n o del servidor llega por Telegram en segundos.
+6. **Alertas**: cualquier falla de n8n, del servidor o de los modelos llega en segundos a un bot
+   aparte. El bot del cliente nunca muestra errores técnicos.
 
 ## Lo que se rompió (y cómo se encontró)
 
 La [bitácora](docs/bitacora.md) registra cada problema real con su síntoma, su causa y su
-arreglo. Dos ejemplos de la fase 0:
+arreglo. Algunos ejemplos:
 
 - **El bot no respondía, y el error hablaba de "entidades".** El nodo de Telegram de n8n manda
   Markdown por defecto, y el guion bajo de `user_id` abrió una cursiva que nunca se cerró. Los
@@ -119,18 +127,24 @@ arreglo. Dos ejemplos de la fase 0:
 - **El backup funcionaba… al segundo intento.** El rclone que trae Ubuntu (de 2022) hace una
   operación que R2 hoy no implementa. Andaba por los reintentos; el día que fallaran los tres,
   no habría backup y nadie se enteraría.
+- **El modelo se saturó en plena demo.** Un 503 del proveedor, dos veces seguidas. Al revisar
+  apareció algo peor: el modelo daba 20 pedidos por día en el tier gratuito. Hoy hay un
+  principal con más cuota y un respaldo en otro proveedor.
+- **WhatsApp no respondía, por tres razones distintas.** La app de Meta sin publicar no
+  entrega mensajes; el token no tenía acceso a la "cuenta de mensajes"; y con el número de
+  prueba, Meta sólo acepta responder a un celular argentino en el formato viejo, con el 15.
 
 ## Fases
 
 | Fase | Qué | Estado |
 |---|---|---|
 | 0 | Infraestructura de producción, bot conectado, backups y alertas | ✅ |
-| 1 | MVP: catálogo automático desde el Drive, entrega por tipo y período, legajo como ZIP | ⏳ |
+| 1 | MVP: catálogo automático desde el Drive, entrega por tipo y período, legajo como ZIP | ⏳ en producción, en pruebas |
+| — | Canal de WhatsApp (antes fase 8) | ⏳ funcionando en desarrollo |
 | 2 | Carga de documentos mandándolos al bot | |
 | 3 | Estado del legajo y recordatorios mensuales | |
 | 5 | Acceso de terceros (operadoras) con permisos por documento | |
 | 6 | Documentos de ARCA automáticos por sus servicios oficiales: primero la constancia de inscripción, después lo que ARCA permita | |
-| 8 | Canal de WhatsApp | |
 
 ## Stack y costos
 
@@ -140,7 +154,8 @@ arreglo. Dos ejemplos de la fase 0:
 | Servidor | Hetzner Cloud, 2 vCPU / 2 GB, Helsinki | ~USD 14 (con backups del disco e IPv4) |
 | Red y acceso | Cloudflare Tunnel + Access + DNS | USD 0 |
 | Backups | Cloudflare R2 (UE), cifrado con age | USD 0 (dentro del plan gratuito) |
-| Canal | Telegram Bot API | USD 0 |
+| Modelos de IA | Gemini Flash Lite (principal) + Groq `gpt-oss-120b` (respaldo), en el MVP | USD 0 (tiers gratuitos) |
+| Canales | Telegram Bot API · WhatsApp Cloud API (las respuestas dentro de las 24 h no se cobran) | USD 0 |
 
 ## Usar la infraestructura
 
@@ -149,6 +164,9 @@ La carpeta [`infra/`](infra/) es reutilizable para cualquier n8n en producción:
 - `docker-compose.yml`: n8n + Postgres + cloudflared, n8n escuchando sólo en `127.0.0.1`.
 - `backup/`: backup diario cifrado a R2 con timer de systemd, y alerta por Telegram si falla.
 - `workflows/`: el Error Workflow que avisa de fallas por Telegram.
+
+La carpeta [`workflows/`](workflows/) tiene los workflows del bot, sin credenciales ni datos del
+cliente. Hoy: el canal de WhatsApp (webhook de Meta, formato, subida de PDFs a la Graph API).
 
 Los secretos nunca van en el repo: cada archivo `.env.example` dice qué completar.
 

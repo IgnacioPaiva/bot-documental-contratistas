@@ -38,6 +38,31 @@ Cada decisión con lo que se descartó y por qué. Se agregan a medida que avanz
   hay forma de saber quién la usó. Con el código, la identidad pasa a ser la cuenta de Telegram, y
   dar de baja a alguien es una celda en la planilla.
 
+### Un modelo principal y un respaldo en otro proveedor
+
+- **Decisión:** el núcleo hace **una sola llamada** al modelo, que devuelve un JSON con esquema
+  fijo (acción, tipos, períodos, CUIL); la búsqueda en el catálogo y los textos de respuesta los
+  hace el código. El principal es Gemini Flash Lite; si falla después de dos intentos (con un
+  timeout de 20 s), el mismo pedido va a **otro proveedor**: Groq, con `openai/gpt-oss-120b` y
+  salida estructurada.
+- **Descartado:** un agente con herramientas (varias llamadas por pedido y depende del tool
+  calling); Gemini Flash común (en el tier gratuito, 20 pedidos por día: una demo y un par de
+  pruebas lo agotan); Gemma (con 14.400 pedidos por día, pero dio el mismo 503 de saturación en
+  la prueba); un respaldo del mismo proveedor (una saturación de Google tumba a los dos).
+- **Por qué:** en una demo, el modelo devolvió `503 — high demand` dos veces seguidas. El bot
+  no se cayó (avisó con un mensaje amable), pero tampoco respondió. Con el respaldo en otro
+  proveedor, una caída tiene que coincidir en los dos para que el usuario la note.
+- **Cómo se probó:** apuntando el principal a un modelo inexistente (responde el respaldo) y
+  después los dos (el usuario recibe el mensaje amable y llega la alerta).
+
+### Retención cero en los proveedores de IA
+
+- **Decisión:** si un proveedor permite no guardar los pedidos, se activa y se anota con la
+  fecha. En Groq: *Data Controls → Inference APIs ZDR*.
+- **Por qué:** sin eso, el proveedor puede guardar entradas y salidas hasta 30 días. El modelo
+  sólo ve el texto del pedido, pero "ningún proveedor guarda tus pedidos" es algo concreto para
+  mostrarle al cliente.
+
 ## Infraestructura
 
 ### VPS propio con n8n self-hosted
@@ -91,3 +116,40 @@ Cada decisión con lo que se descartó y por qué. Se agregan a medida que avanz
   `OnFailure=` de systemd para lo que corre fuera de n8n.
 - **Por qué:** el bot del cliente es la cara del servicio; las alertas técnicas son internas. Y
   si n8n está caído, la alerta del servidor llega igual.
+- **Lo que se corrigió:** un error *manejado* (el modelo falló, pero el usuario recibió el
+  mensaje amable) no dispara el Error Workflow, porque para n8n la ejecución terminó bien. Esos
+  avisos salían por el bot del cliente. Ahora el núcleo manda las fallas del modelo directo al
+  bot de alertas; por el bot del cliente sólo sale lo que es para el cliente (un pedido de
+  alguien que no está en la lista blanca).
+
+## WhatsApp
+
+### WhatsApp antes de lo planeado
+
+- **Decisión:** el canal de WhatsApp pasó de la fase 8 a la par de la fase 1.
+- **Por qué:** en Argentina la gente usa WhatsApp, y Telegram genera desconfianza. Para que el
+  cliente lo use, la fricción de instalar otra app pesa más que cualquier funcionalidad.
+- **Cómo:** un workflow de canal nuevo que normaliza el mensaje y llama **al mismo núcleo**.
+  El núcleo no se tocó, salvo para reconocer usuarios por teléfono además de por `user_id` de
+  Telegram. Las alertas técnicas siguen por Telegram.
+
+### Cloud API de Meta con webhook y HTTP Request
+
+- **Decisión:** dos nodos Webhook en la misma ruta (GET para la verificación de Meta, POST para
+  los mensajes) y nodos HTTP Request contra la Graph API.
+- **Por qué:** con nodos genéricos se controla cada detalle: subir el PDF a `/media` y mandarlo
+  como documento, marcar como leído con indicador de "escribiendo", ignorar los avisos de
+  estado (enviado, entregado, leído) que llegan por el mismo webhook.
+- **El núcleo escribe en HTML de Telegram;** el canal lo pasa al formato de WhatsApp (`*negrita*`,
+  `_cursiva_`). Así el núcleo no sabe de qué canal viene el pedido.
+
+### Desarrollo con el número de prueba de Meta, cuenta y línea a nombre de quien construye
+
+- **Decisión:** se desarrolla con el número de prueba gratuito de Meta (hasta 5 destinatarios
+  verificados). La cuenta de Meta Business y la línea de producción quedan a nombre del
+  desarrollador; si el cliente contrata, Meta permite migrar el número a su cuenta.
+- **Por qué:** se puede mostrar el caso funcionando sin comprometer al cliente, y no hace falta
+  esperar la línea para construir.
+- **Mínimo privilegio:** la app de desarrollo tiene acceso sólo a la cuenta de prueba (no a
+  "todas las actuales y futuras"), y el token permanente es de un usuario del sistema con los
+  dos permisos de WhatsApp y nada más.

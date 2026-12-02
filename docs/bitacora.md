@@ -76,3 +76,83 @@ Limpiar el caché de la computadora no alcanza: el que recordaba era el router.
 **Arreglo:** esperar, reiniciar el router, o usar DNS seguro (DoH) en el navegador.
 
 **Regla:** no consultar un nombre antes de crearlo desde la misma red en la que se va a probar.
+
+## Fase 1 — El modelo saturado en plena demo
+
+**Síntoma:** en la primera demo con la contadora, el bot respondió "No pude procesar el pedido
+en este momento" y llegó la alerta:
+
+```
+Service unavailable — This model is currently experiencing high demand.
+```
+
+**Diagnóstico:** un 503 del proveedor, no un error propio. El nodo tenía dos intentos con 3 s de
+espera; la saturación duró más. Al revisar los límites apareció un problema más grande: el
+modelo en uso daba **20 pedidos por día** en el tier gratuito, y ya se habían usado 13.
+
+**Arreglo:** modelo principal con más cuota (Flash Lite, 500 por día), timeout de 20 s, y
+**respaldo en otro proveedor** (Groq). Se probó forzando las tres situaciones: normal, falla
+del principal, falla de los dos.
+
+**Regla:** mirar la cuota diaria del modelo antes de una demo, y nunca depender de un solo
+proveedor para la respuesta.
+
+## Fase 1 — Las alertas técnicas le llegaban al bot del cliente
+
+**Síntoma:** el aviso "falló el modelo" llegaba por el bot del cliente, no por el de alertas.
+
+**Causa:** el nodo del modelo estaba configurado para seguir aunque falle (así el usuario
+recibe el mensaje amable). Para n8n la ejecución terminaba bien, y el Error Workflow nunca se
+disparaba. El aviso lo armaba el núcleo y lo mandaba el canal.
+
+**Arreglo:** el núcleo manda las fallas del modelo directo al bot de alertas, con el `trace_id`
+y el error de cada proveedor.
+
+**Regla:** un error manejado no es un error para n8n. Si se maneja, también hay que avisar.
+
+## Fase 1 — Al importar, n8n eligió la credencial equivocada
+
+**Síntoma:** al importar el núcleo con el nodo nuevo de Groq, el nodo apareció con la
+credencial de WhatsApp.
+
+**Causa:** las dos eran del tipo *Header Auth*, y n8n asignó la primera que encontró del
+mismo tipo.
+
+**Regla:** después de importar, revisar la credencial de **cada** nodo nuevo. El respaldo con la
+credencial equivocada habría fallado justo cuando hiciera falta, y no se habría notado antes.
+
+## WhatsApp — Tres trabas de Meta, una detrás de otra
+
+Desde afuera parecían el mismo problema ("no responde"); eran tres distintas.
+
+**1. La app sin publicar no entrega mensajes.** El webhook estaba verificado y suscripto a
+`messages`, pero el "hola" quedaba con doble tilde gris y a n8n no llegaba nada. Meta sólo
+entrega mensajes reales (incluidos los del propio desarrollador) cuando la app está publicada.
+Publicarla no la hace pública: el número sigue siendo de prueba.
+
+**2. `#10 Viewer cannot access the provided Paid Message Account`.** El usuario del sistema tenía
+acceso a la app y a la cuenta de WhatsApp, pero Meta ahora separa la **"cuenta de mensajes"**
+(la que se factura) de la cuenta de WhatsApp. Hay que asignarle las tres, con acceso total.
+
+**3. `#131030 Recipient phone number not in allowed list`, con el número que sí estaba en la
+lista.** Particularidad de Argentina: WhatsApp manda los celulares como `549 + área + número`,
+pero con el número de prueba de Meta la respuesta sólo se acepta en el formato viejo,
+`54 + área + 15 + número`. Ni `549…` ni `54…` funcionan. Se encontró mandándole a n8n un
+mensaje simulado con cada variante.
+
+**Regla:** leer el código de error completo de Meta (el número entre paréntesis dice más que el
+mensaje), y separar las capas: ¿llegó a n8n? ¿lo procesó el núcleo? ¿falló el envío?
+
+## WhatsApp — El texto llegaba, los PDF no
+
+**Síntoma:** el bot respondía "Te mando 2 documentos" pero no llegaba ningún adjunto. El nodo
+que sube el archivo a Meta fallaba con *"expects the node's input data to contain a binary
+file"*.
+
+**Causa:** un nodo Code intermedio (el que pasa el texto de HTML al formato de WhatsApp)
+devolvía `{ json: … }` y descartaba `binary`.
+
+**Arreglo:** devolver también `binary` en cada item.
+
+**Regla:** un nodo Code que transforma items tiene que conservar el binario, aunque sólo toque
+el texto. Es la versión con archivos de "insertar un nodo cambia lo que reciben los de abajo".
