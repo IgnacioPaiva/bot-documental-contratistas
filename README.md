@@ -166,7 +166,14 @@ La carpeta [`infra/`](infra/) es reutilizable para cualquier n8n en producción:
 - `workflows/`: el Error Workflow que avisa de fallas por Telegram.
 
 La carpeta [`workflows/`](workflows/) tiene los workflows del bot, sin credenciales ni datos del
-cliente. Hoy: el canal de WhatsApp (webhook de Meta, formato, subida de PDFs a la Graph API).
+cliente (los IDs están reemplazados por marcadores como `<ID_PLANILLA>`):
+
+- `nucleo.json`: el sub-workflow que comparten los canales. Identifica al usuario contra la
+  lista blanca, hace **una** llamada al modelo con salida JSON de esquema fijo (Gemini, y Groq
+  si Gemini falla), resuelve el pedido contra el catálogo en código (búsqueda exacta, última
+  rectificativa, legajo de 16 ítems con las alternativas que acepta la operadora), registra el
+  acceso y baja los archivos del Drive, en ZIP si son muchos.
+- `canal-whatsapp.json`: webhook de Meta, formato de WhatsApp, subida de PDFs a la Graph API.
 
 Los secretos nunca van en el repo: cada archivo `.env.example` dice qué completar.
 
