@@ -1,28 +1,28 @@
 {
-  "name": "Bot - Núcleo",
+  "name": "Cliente - Núcleo",
   "nodes": [
     {
       "parameters": {},
-      "id": "94795ce1-e07b-40d3-9107-ef4332584736",
+      "id": "855ba3df-5d2c-457c-9e9c-3f9243832833",
       "name": "Entrada",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        0,
-        200
+        -3280,
+        736
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Constantes del núcleo. Lo que cambia con el tiempo vive en la planilla\n// (usuarios, tipos, catálogo); acá sólo lo que es de la configuración del bot.\nconst zona = 'America/Argentina/Buenos_Aires';\nconst hoy = new Date().toLocaleString('sv-SE', { timeZone: zona }).slice(0, 7);\nconst [a, m] = hoy.split('-').map(Number);\nconst mesAnterior = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;\n\nreturn [{ json: {\n  planilla: '<ID_PLANILLA>',\n  modelo: 'gemini-3.5-flash-lite',  // Gemini, principal. Cambiarlo acá si Google lo da de baja\n  modeloRespaldo: 'openai/gpt-oss-120b', // Groq: se usa sólo si Gemini falla\n  zona,\n  mesAnterior,                       // legajo sin período = el mes anterior\n  contrato: '<CONTRATO>',            // contrato por defecto (hoy es el único)\n  maxSueltos: 5,                     // más archivos que esto van en un ZIP\n  tiposInternos: ['NOMINA_DATOS'],   // datos para el bot: nunca se entregan ni se ofrecen al modelo\n  rolesInternos: ['dueno', 'administracion', 'contadora', 'desarrollador'],\n  itemsLegajo: {\n    1: 'F931: DDJJ y acuse',\n    2: 'F931: comprobante de pago',\n    3: 'Cuota sindical',\n    4: 'Contribución CCT 644/12: nómina y pago',\n    5: 'Empadronamiento sindical',\n    6: 'Póliza de RC con endoso',\n    7: 'Plan EHS del contrato',\n    8: 'Nota \"No aplica\" Res. SRT 51/97',\n    9: 'Datos estadísticos EHS',\n    10: 'Registro de capacitaciones',\n    11: 'Registro de visita gerencial',\n    12: 'Plan anual de simulacros',\n    13: 'Reporte satelital de conductores',\n    14: 'Nómina del personal afectado',\n    15: 'Nómina de vehículos afectados',\n    16: 'Documento puente de la operadora',\n  },\n} }];\n"
+        "jsCode": "// Constantes del núcleo de la empresa. Lo que cambia con el tiempo vive en la planilla\n// (usuarios, tipos, catálogo); acá sólo lo que es de la configuración del bot.\nconst zona = 'America/Argentina/Buenos_Aires';\nconst hoy = new Date().toLocaleString('sv-SE', { timeZone: zona }).slice(0, 7);\nconst [a, m] = hoy.split('-').map(Number);\nconst mesAnterior = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;\n\nreturn [{ json: {\n  planilla: '<ID_PLANILLA>',\n  modelo: 'gemini-3.5-flash-lite',  // Gemini, principal. Cambiarlo acá si Google lo da de baja\n  modeloRespaldo: 'openai/gpt-oss-120b', // Groq: se usa sólo si Gemini falla\n  zona,\n  mesAnterior,                       // legajo sin período = el mes anterior\n  contrato: '<CONTRATO>',            // contrato por defecto (hoy es el único)\n  maxSueltos: 5,                     // más archivos que esto van en un ZIP\n  tiposInternos: ['NOMINA_DATOS'],   // datos para el bot: nunca se entregan ni se ofrecen al modelo\n  rolesInternos: ['dueno', 'administracion', 'contadora', 'desarrollador'],\n  itemsLegajo: {\n    1: 'F931: DDJJ y acuse',\n    2: 'F931: comprobante de pago',\n    3: 'Cuota sindical',\n    4: 'Contribución CCT 644/12: nómina y pago',\n    5: 'Empadronamiento sindical',\n    6: 'Póliza de RC con endoso',\n    7: 'Plan EHS del contrato',\n    8: 'Nota \"No aplica\" Res. SRT 51/97',\n    9: 'Datos estadísticos EHS',\n    10: 'Registro de capacitaciones',\n    11: 'Registro de visita gerencial',\n    12: 'Plan anual de simulacros',\n    13: 'Reporte satelital de conductores',\n    14: 'Nómina del personal afectado',\n    15: 'Nómina de vehículos afectados',\n    16: 'Documento puente <FORMULARIO_OPERADORA>',\n  },\n} }];\n"
       },
-      "id": "3a4fbaf9-5f66-469d-b23f-95dba982e445",
+      "id": "2a2f8f66-a663-4fea-9b4e-06bf4f1cebcc",
       "name": "Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
-        200
+        -3072,
+        736
       ]
     },
     {
@@ -32,13 +32,13 @@
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "options": {}
       },
-      "id": "c7dd439d-b969-4e70-9ac2-551f60738085",
+      "id": "af34d6ca-d7ec-4338-adb8-796373de99c2",
       "name": "Leer planilla",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        440,
-        200
+        -2848,
+        736
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -51,13 +51,13 @@
       "parameters": {
         "jsCode": "// Identifica al usuario contra la pestaña \"usuarios\" (lista blanca por user_id de Telegram o teléfono de WhatsApp).\n// En la fase 1 sólo entran los roles internos; los terceros llegan en la fase 5.\nconst cfg = $('Config').first().json;\nconst e = $('Entrada').first().json;\nconst rangos = $('Leer planilla').first().json.valueRanges || [];\n\nconst tabla = (vr) => {\n  const v = (vr && vr.values) || [];\n  const h = (v[0] || []).map(x => String(x).trim());\n  return v.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, String(r[i] ?? '').trim()])));\n};\nconst sinTildes = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();\n\nconst userId = String(e.user_id ?? '').trim();\n// Telegram: por telegram_user_id. WhatsApp: por la columna \"whatsapp\" (número con código de país).\n// Argentina: WhatsApp manda los celulares como 549 + área + número; en la planilla puede estar con\n// o sin el 9, con o sin +, espacios o guiones.\nconst telefono = s => { const d = String(s ?? '').replace(/\\D/g, ''); return /^549\\d{10}$/.test(d) ? '54' + d.slice(3) : d; };\nconst coincide = x => e.canal === 'whatsapp'\n  ? !!telefono(x.whatsapp) && telefono(x.whatsapp) === telefono(userId)\n  : x.telegram_user_id === userId;\nconst u = tabla(rangos[0]).find(x => coincide(x) && (x.activo || '').toUpperCase() === 'SI');\nconst rol = u ? sinTildes(u.rol) : '';\nconst autorizado = !!u && cfg.rolesInternos.includes(rol);\n\nreturn [{ json: {\n  trace_id: e.trace_id || 'trc_' + Date.now().toString(36),\n  canal: e.canal || '',\n  user_id: userId,\n  nombre: (u && u.nombre) || e.nombre || '',\n  texto: String(e.texto ?? '').trim().slice(0, 1000),\n  rol,\n  autorizado,\n  motivo: autorizado ? '' : (u ? 'rol_sin_acceso' : 'desconocido'),\n} }];\n"
       },
-      "id": "0d0f9f16-d108-4b04-8dd9-8d6cdb186403",
+      "id": "4de9ba85-a600-4203-89a1-7ce29fbaff89",
       "name": "Identificar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        660,
-        200
+        -2624,
+        736
       ]
     },
     {
@@ -85,26 +85,26 @@
         },
         "options": {}
       },
-      "id": "cf3d1f71-bb3b-42e8-9d9d-e9ede7322653",
+      "id": "1b628170-4481-452a-961e-654aa1ec1ffb",
       "name": "¿Autorizado?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        880,
-        200
+        -2400,
+        736
       ]
     },
     {
       "parameters": {
         "jsCode": "// Arma el pedido a Gemini y, por si falla, el mismo pedido para Groq. El modelo sólo ve el texto del usuario y la lista de tipos:\n// nunca un documento ni el catálogo. Devuelve JSON con un esquema fijo; la búsqueda la hace\n// el nodo \"Resolver\", en código, contra el catálogo (búsqueda exacta, no RAG).\nconst id = $('Identificar').first().json;\nconst cfg = $('Config').first().json;\nconst rangos = $('Leer planilla').first().json.valueRanges || [];\n\nconst tabla = (vr) => {\n  const v = (vr && vr.values) || [];\n  const h = (v[0] || []).map(x => String(x).trim());\n  return v.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, String(r[i] ?? '').trim()])));\n};\nconst tipos = tabla(rangos[1]).filter(t => t.tipo && (t.activo || '').toUpperCase() === 'SI' && !cfg.tiposInternos.includes(t.tipo));\n\nconst MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];\nconst hoy = new Date().toLocaleString('sv-SE', { timeZone: cfg.zona }).slice(0, 10);\nconst [a, m] = hoy.split('-').map(Number);\nconst mes = (aa, mm) => `${aa}-${String(mm).padStart(2, '0')}`;\nconst mesActual = mes(a, m);\nconst mesAnterior = m === 1 ? mes(a - 1, 12) : mes(a, m - 1);\n// Ejemplo para el modelo: el mismo mes del año pasado si es posterior al actual.\nconst ejemplos = MESES.map((n, i) => `\"${n}\" = ${i + 1 > m ? mes(a - 1, i + 1) : mes(a, i + 1)}`).join(', ');\n\nconst sistema = `Sos el intérprete de pedidos de un bot que entrega documentos de una empresa contratista de Oil & Gas.\nTu única tarea es convertir el mensaje del usuario en JSON según el esquema. No le respondés al usuario y no inventás documentos.\n\nHoy es ${hoy}. Mes actual: ${mesActual}.\n\nAcciones:\n- \"documentos\": pide uno o más documentos.\n- \"legajo\": pide el legajo o la documentación mensual del contratista para la operadora (por ejemplo \"lo de la operadora\", \"lo de la plataforma\", \"la documentación del mes\").\n- \"ayuda\": saluda, pregunta qué podés hacer o cómo se usa.\n- \"fuera_de_alcance\": cualquier otra cosa.\n\nTipos de documento (usá exactamente estos códigos):\n${tipos.map(t => `- ${t.tipo}: ${t.descripcion}`).join('\\n')}\n\nEquivalencias:\n- \"el F931\", \"el 931\", \"las cargas sociales\": dos pedidos, F931_DDJJ y F931_ACUSE. \"El pago del 931\" o \"el VEP\": F931_PAGO.\n- \"el IVA\" o \"la DDJJ de IVA\": IVA_DDJJ e IVA_ACUSE. Si pide sólo el acuse o sólo la DDJJ, sólo ese.\n- \"Ingresos Brutos\", \"IIBB\", \"CM03\", \"SIFERE\": IIBB_DDJJ.\n- \"la contribución del 644\", \"el CCT 644\": CCT644_NOMINA y CCT644_PAGO.\n- \"la constancia de inscripción\" o \"la constancia de AFIP/ARCA\": CONSTANCIA_ARCA. De IIBB o Convenio Multilateral: CONSTANCIA_IIBB.\n- \"la póliza\" o \"el seguro\": POLIZA_RC. \"El endoso\": ENDOSO_RC.\n- \"recibo(s) de sueldo\": RECIBO. \"La nómina\" sin más: NOMINA. Del personal afectado al contrato: NOMINA_PERSONAL. De vehículos: NOMINA_VEHICULOS.\n- Si pide algo que no está en la lista, no lo fuerces a un tipo: dejalo afuera y explicalo en \"aclaracion\".\n\nPeríodos (\"desde\" y \"hasta\", formato AAAA-MM):\n- Un solo mes: desde = hasta. Un rango (\"de abril a septiembre\"): el primero y el último.\n- Mes sin año: el más reciente que no sea posterior al mes actual. Hoy: ${ejemplos}.\n- \"El mes pasado\" = ${mesAnterior}. \"Este mes\" = ${mesActual}.\n- \"El último\", \"el más nuevo\" o sin período: desde y hasta vacíos.\n- Legajo sin período: ${mesAnterior}.\n- En \"legajo\", los períodos van en \"desde\" y \"hasta\" de la raíz; en \"documentos\", en cada pedido.\n\nRecibos: si da un CUIL (11 números, con o sin guiones), ponelo en \"cuil\" sin guiones. Si nombra a una persona, en \"persona\".\nContrato: si menciona un número de contrato, en \"contrato\".\n\n\"aclaracion\": sólo si el pedido es ambiguo de verdad o pide algo que no existe. Una pregunta o explicación corta, en castellano rioplatense. Si se puede resolver, dejalo vacío.`;\n\nconst S = (description) => (description ? { type: 'STRING', description } : { type: 'STRING' });\nconst esquema = {\n  type: 'OBJECT',\n  properties: {\n    accion: { type: 'STRING', format: 'enum', enum: ['documentos', 'legajo', 'ayuda', 'fuera_de_alcance'] },\n    pedidos: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        properties: {\n          tipo: { type: 'STRING', format: 'enum', enum: tipos.map(t => t.tipo) },\n          desde: S('AAAA-MM o vacío'),\n          hasta: S('AAAA-MM o vacío'),\n          cuil: S('11 dígitos o vacío'),\n          persona: S('nombre de la persona o vacío'),\n          contrato: S('número de contrato o vacío'),\n        },\n        required: ['tipo'],\n      },\n    },\n    desde: S('legajo: AAAA-MM'),\n    hasta: S('legajo: AAAA-MM'),\n    contrato: S('legajo: número de contrato o vacío'),\n    aclaracion: S('vacío si el pedido se puede resolver'),\n  },\n  required: ['accion'],\n};\n\n// El mismo esquema en JSON Schema estándar para Groq (tipos en minúscula, sin \"format: enum\").\nconst aJsonSchema = s => {\n  if (Array.isArray(s)) return s.map(aJsonSchema);\n  if (!s || typeof s !== 'object') return s;\n  const o = {};\n  for (const [k, v] of Object.entries(s)) {\n    if (k === 'format' && v === 'enum') continue;\n    o[k] = k === 'type' && typeof v === 'string' ? v.toLowerCase() : aJsonSchema(v);\n  }\n  return o;\n};\n\nreturn [{ json: {\n  body: {\n    systemInstruction: { parts: [{ text: sistema }] },\n    contents: [{ role: 'user', parts: [{ text: id.texto || '(mensaje vacío)' }] }],\n    generationConfig: { responseMimeType: 'application/json', responseSchema: esquema },\n  },\n  groq: {\n    model: cfg.modeloRespaldo,\n    messages: [{ role: 'system', content: sistema }, { role: 'user', content: id.texto || '(mensaje vacío)' }],\n    response_format: { type: 'json_schema', json_schema: { name: 'pedido', strict: false, schema: aJsonSchema(esquema) } },\n    reasoning_effort: 'low',\n  },\n} }];\n"
       },
-      "id": "d3c91ca5-2545-48ac-8d96-25403ba30043",
+      "id": "7e83e6d1-9568-4fdf-a40f-b2ed074c8641",
       "name": "Pedido al modelo",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
-        80
+        -2192,
+        624
       ]
     },
     {
@@ -113,50 +113,56 @@
         "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $('Config').first().json.modelo + ':generateContent' }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googlePalmApi",
-        "options": {
-          "timeout": 20000
-        },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.body) }}"
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 20000
+        }
       },
-      "id": "83bba95c-6f29-4379-9981-09b2110afa48",
+      "id": "b7329a36-05f8-45b2-b9c0-5c22cc2fff5f",
       "name": "Gemini",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1320,
-        80
+        -1968,
+        624
       ],
-      "onError": "continueRegularOutput",
       "retryOnFail": true,
       "maxTries": 2,
-      "waitBetweenTries": 5000
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "",
+          "name": "Cliente - Gemini"
+        }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "// Resuelve lo que interpretó el modelo (Gemini o, si falló, Groq) contra el catálogo: búsqueda exacta por tipo y período.\n// Entrega siempre la última rectificativa y avisa si hay versiones anteriores.\n// Arma el texto de respuesta, la lista de archivos a bajar y la fila del registro de accesos.\nconst cfg = $('Config').first().json;\nconst id = $('Identificar').first().json;\nconst rangos = $('Leer planilla').first().json.valueRanges || [];\n\nconst tabla = (vr) => {\n  const v = (vr && vr.values) || [];\n  const h = (v[0] || []).map(x => String(x).trim());\n  return v.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, String(r[i] ?? '').trim()])));\n};\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];\nconst mesTxt = p => { const [a, m] = p.split('-'); return `${MESES[+m - 1]} ${a}`; };\nconst fechaTxt = f => f.split('-').reverse().join('/');\nconst esMes = p => /^\\d{4}-(0[1-9]|1[0-2])$/.test(p || '');\nconst sigMes = p => { const [a, m] = p.split('-').map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`; };\nconst rangoMeses = (d, h) => { const r = []; for (let p = d; p <= h && r.length < 24; p = sigMes(p)) r.push(p); return r; };\n\nconst ahora = new Date().toLocaleString('sv-SE', { timeZone: cfg.zona });\nconst mesActual = ahora.slice(0, 7);\n\nconst tipos = {};\nfor (const t of tabla(rangos[1])) if (t.tipo && (t.activo || '').toUpperCase() === 'SI') tipos[t.tipo] = t;\n// Los tipos internos (p. ej. NOMINA_DATOS) son datos para el bot: nunca se entregan.\nconst catalogo = tabla(rangos[2]).filter(c => c.tipo && c.drive_file_id && (c.vigente || 'SI').toUpperCase() !== 'NO'\n  && !cfg.tiposInternos.includes(c.tipo));\n\n// Personas por período (pestaña \"personas\"): nombre y CUIL, para pedir recibos por nombre.\nconst sinTildes = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');\nconst palabras = s => sinTildes(s).replace(/[^a-z0-9ñ ]/g, ' ').split(/\\s+/).filter(Boolean);\nconst personas = tabla(rangos[3]).filter(x => /^\\d{11}$/.test(x.cuil) && x.nombre);\nconst nombrePorCuil = {};\npersonas.forEach(x => { nombrePorCuil[x.cuil] = x.nombre; });\nfunction buscarPersona(texto, meses) {\n  const buscadas = palabras(texto);\n  if (!buscadas.length) return [];\n  const coincide = x => { const p = palabras(x.nombre); return buscadas.every(b => p.some(w => w.startsWith(b))); };\n  // Primero en la nómina del período pedido; si ese mes no tiene nómina cargada, en cualquiera.\n  let hits = personas.filter(x => (!meses || meses.includes(x.periodo)) && coincide(x));\n  if (!hits.length && meses && !personas.some(x => meses.includes(x.periodo))) hits = personas.filter(coincide);\n  const porCuil = new Map();\n  hits.forEach(h => porCuil.set(h.cuil, h));\n  return [...porCuil.values()];\n}\n\nconst esDia = tipo => (tipos[tipo] || {}).fecha_en_nombre === 'dia';\nconst cuando = c => (esDia(c.tipo) && c.fecha ? fechaTxt(c.fecha) : mesTxt(c.periodo));\nconst rect = c => parseInt(c.rectificativa, 10) || 0;\n\n// De cada documento (tipo + fecha + CUIL + contrato + descripción) se queda con la última rectificativa.\nfunction ultimasVersiones(filas) {\n  const grupos = new Map();\n  for (const c of filas) {\n    const k = [c.tipo, c.periodo, c.fecha, c.cuil, c.contrato, c.descripcion].join('|');\n    if (!grupos.has(k)) grupos.set(k, []);\n    grupos.get(k).push(c);\n  }\n  return [...grupos.values()].map(v => {\n    v.sort((x, y) => rect(y) - rect(x));\n    return { ...v[0], anteriores: v.length - 1 };\n  });\n}\n\nfunction etiqueta(c) {\n  const t = tipos[c.tipo] || { descripcion: c.tipo };\n  let s = `${t.descripcion} — ${cuando(c)}`;\n  if (c.cuil) s += nombrePorCuil[c.cuil] ? ` — ${nombrePorCuil[c.cuil]} (${c.cuil})` : ` — CUIL ${c.cuil}`;\n  if (c.descripcion) s += ` — ${c.descripcion.replace(/-/g, ' ')}`;\n  if (rect(c)) s += ` (rectificativa ${rect(c)}${c.anteriores ? `; hay ${c.anteriores} versión${c.anteriores > 1 ? 'es' : ''} anterior${c.anteriores > 1 ? 'es' : ''}` : ''})`;\n  return s;\n}\n\n// ---------- Respuesta del modelo: Gemini (principal) o Groq (respaldo) ----------\n// Referencias por nombre: entre Gemini y Resolver hay un IF y, a veces, Groq.\nconst gem = $('Gemini').first().json;\nconst groq = $('Groq').isExecuted ? $('Groq').first().json : null;\nconst errTxt = x => String((x && x.error && (x.error.message || JSON.stringify(x.error))) || JSON.stringify(x || {}).slice(0, 300)).slice(0, 400);\nconst leerGemini = x => { try { return JSON.parse(x.candidates[0].content.parts.filter(y => !y.thought).map(y => y.text).join('')); } catch (e) { return null; } };\nconst leerGroq = x => { try { return JSON.parse(x.choices[0].message.content); } catch (e) { return null; } };\nlet p = leerGemini(gem);\nlet modeloUsado = cfg.modelo;\nif (!(p && p.accion) && groq) { p = leerGroq(groq); modeloUsado = cfg.modeloRespaldo; }\n\n// aviso_admin: para el administrador del cliente (por el canal). alerta: técnica, para Traza.\nconst salida = { trace_id: id.trace_id, texto: '', estado: '', archivos: [], zip: '', aviso_admin: '', alerta: '', modelo: modeloUsado };\nconst cabecera = t => `<b>Núcleo: ${t}</b>\\ntrace_id <code>${esc(id.trace_id)}</code>`;\nif (p && p.accion && modeloUsado !== cfg.modelo) {\n  salida.alerta = [\n    cabecera('respondió el respaldo'),\n    `<b>${esc(cfg.modelo)}:</b> ${esc(errTxt(gem))}`,\n    `El usuario recibió su respuesta con ${esc(cfg.modeloRespaldo)}.`,\n  ].join('\\n');\n}\n\nif (!p || !p.accion) {\n  salida.texto = 'No pude procesar el pedido en este momento. Probá de nuevo en unos minutos.';\n  salida.estado = 'error_modelo';\n  salida.modelo = '';\n  salida.alerta = [\n    cabecera('fallaron los dos modelos'),\n    `<b>${esc(cfg.modelo)}:</b> ${esc(errTxt(gem))}`,\n    `<b>${esc(cfg.modeloRespaldo)}:</b> ${groq ? esc(errTxt(groq)) : 'no se llamó (Gemini respondió, pero sin un JSON válido)'}`,\n  ].join('\\n');\n} else if (p.accion === 'ayuda') {\n  salida.estado = 'ayuda';\n  salida.texto = [\n    `Hola${id.nombre ? ' ' + esc(id.nombre.split(' ')[0]) : ''}. Te paso los documentos de la empresa que estén cargados. Pedime, por ejemplo:`,\n    '• el F931 de octubre',\n    '• el IVA de septiembre',\n    '• la constancia de ARCA',\n    '• los recibos de octubre, o el recibo de octubre del CUIL 20123456789',\n    '• el legajo de octubre, o el legajo de abril a octubre',\n  ].join('\\n');\n} else if (p.accion === 'fuera_de_alcance') {\n  salida.estado = 'fuera_de_alcance';\n  salida.texto = 'Sólo puedo entregar documentos de la empresa y armar el legajo del contratista. Escribí \"ayuda\" para ver ejemplos.';\n} else if (p.accion === 'legajo') {\n  // ---------- Legajo ----------\n  const contrato = /^\\d+$/.test(p.contrato || '') ? p.contrato : cfg.contrato;\n  let desde = esMes(p.desde) ? p.desde : (esMes(p.hasta) ? p.hasta : cfg.mesAnterior);\n  let hasta = esMes(p.hasta) ? p.hasta : desde;\n  if (desde > hasta) [desde, hasta] = [hasta, desde];\n  const meses = rangoMeses(desde, hasta);\n  hasta = meses[meses.length - 1];\n\n  // Documentos que la operadora acepta en lugar de otro (la plataforma de control acepta\n  // el comprobante de pago del F931 o el plan de pagos).\n  const ALTERNATIVAS = { F931_PAGO: 'PLAN_PAGO' };\n  const archivos = [], completos = [], incompletos = [], faltan = [], notasAlt = [];\n  for (const [n, nombreItem] of Object.entries(cfg.itemsLegajo)) {\n    const tiposItem = Object.values(tipos).filter(t => t.item_legajo === n);\n    let esperados = 0, encontrados = 0;\n    const huecos = [];\n    for (const t of tiposItem) {\n      const delContrato = c => t.extra !== 'contrato' || c.contrato === contrato;\n      const filas = catalogo.filter(c => c.tipo === t.tipo && delContrato(c));\n      if (t.fecha_en_nombre === 'dia') {\n        // Documento no mensual: vale el último emitido hasta el fin del período.\n        esperados++;\n        const vigentes = ultimasVersiones(filas.filter(c => c.periodo <= hasta)).sort((x, y) => (y.fecha || y.periodo).localeCompare(x.fecha || x.periodo));\n        if (vigentes.length) { encontrados++; archivos.push({ ...vigentes[0], item: n }); }\n        else huecos.push(t.descripcion);\n      } else {\n        for (const mes of meses) {\n          esperados++;\n          const v = ultimasVersiones(filas.filter(c => c.periodo === mes));\n          if (v.length) { encontrados++; v.forEach(c => archivos.push({ ...c, item: n })); continue; }\n          // Alternativa aceptada por la operadora (p. ej., el plan de pagos en lugar del comprobante\n          // de pago del F931): el último plan emitido hasta el mes siguiente al período, que es\n          // cuando vence ese F931.\n          const alt = ALTERNATIVAS[t.tipo];\n          const plan = alt && ultimasVersiones(catalogo.filter(c => c.tipo === alt && c.periodo <= sigMes(mes)))\n            .sort((x, y) => (y.fecha || y.periodo).localeCompare(x.fecha || x.periodo))[0];\n          if (plan) {\n            encontrados++;\n            archivos.push({ ...plan, item: n });\n            notasAlt.push(`${n}. ${nombreItem}${meses.length > 1 ? ` (${mesTxt(mes)})` : ''}: va el ${(tipos[alt] || {}).descripcion || alt} del ${cuando(plan)}, porque no hay comprobante de pago.`);\n          } else huecos.push(meses.length > 1 ? `${t.descripcion} de ${mesTxt(mes)}` : t.descripcion);\n        }\n      }\n    }\n    if (!esperados) continue;\n    if (encontrados === esperados) completos.push(n);\n    else if (encontrados === 0) faltan.push(`${n}. ${nombreItem}`);\n    else incompletos.push(`${n}. ${nombreItem}: falta ${huecos.join('; ')}`);\n  }\n\n  const totalItems = Object.keys(cfg.itemsLegajo).length;\n  const periodoTxt = meses.length > 1 ? `${mesTxt(desde)} a ${mesTxt(hasta)}` : mesTxt(desde);\n  const lineas = [`<b>Legajo del contrato ${esc(contrato)}, ${periodoTxt}</b>`, `Completos: ${completos.length} de ${totalItems} ítems.`];\n  if (incompletos.length) lineas.push('', '<b>Incompletos</b>', ...incompletos.map(x => '• ' + esc(x)));\n  if (faltan.length) lineas.push('', '<b>Faltan</b>', ...faltan.map(x => '• ' + esc(x)));\n  if (notasAlt.length) lineas.push('', ...notasAlt.map(x => esc(x)));\n  const rects = archivos.filter(c => c.anteriores);\n  if (rects.length) lineas.push('', 'Van las últimas rectificativas de: ' + rects.map(c => esc(c.nombre_archivo)).join(', ') + '.');\n  if (!archivos.length) lineas.push('', 'No hay ningún documento cargado para ese período.');\n\n  // Lo que hay cargado de esos meses y no es del legajo: se avisa para que no parezca perdido.\n  const usados = new Set(archivos.map(c => c.drive_file_id));\n  const otros = ultimasVersiones(catalogo.filter(c => meses.includes(c.periodo) && !usados.has(c.drive_file_id)\n    && !(tipos[c.tipo] || {}).item_legajo));\n  if (otros.length) {\n    const porTipo = {};\n    otros.forEach(c => { const d = (tipos[c.tipo] || {}).descripcion || c.tipo; porTipo[d] = (porTipo[d] || 0) + 1; });\n    const lista = Object.entries(porTipo).map(([d, k]) => (k > 1 ? `${d} (${k})` : d)).join('; ');\n    lineas.push('', `Además hay ${otros.length} documento${otros.length > 1 ? 's' : ''} de ${periodoTxt} que no ${otros.length > 1 ? 'son' : 'es'} del legajo: ${esc(lista)}. Pedímel${otros.length > 1 ? 'os' : 'o'} suelt${otros.length > 1 ? 'os' : 'o'} si ${otros.length > 1 ? 'los' : 'lo'} necesitás.`);\n  }\n\n  // Un mismo plan puede cubrir varios meses: va una sola vez en el ZIP.\n  const vistosLegajo = new Set();\n  archivos.splice(0, archivos.length, ...archivos.filter(c => !vistosLegajo.has(c.drive_file_id) && vistosLegajo.add(c.drive_file_id)));\n\n  salida.archivos = archivos.map(c => ({ id: c.drive_file_id, nombre: `${String(c.item).padStart(2, '0')}_${c.nombre_archivo}` }));\n  salida.zip = archivos.length ? `legajo_${contrato}_${meses.length > 1 ? `${desde}_a_${hasta}` : desde}.zip` : '';\n  salida.estado = !archivos.length ? 'no_encontrado' : (completos.length === totalItems ? 'entregado' : 'entregado_parcial');\n  salida.texto = lineas.join('\\n');\n} else {\n  // ---------- Documentos sueltos ----------\n  const pedidos = Array.isArray(p.pedidos) ? p.pedidos : [];\n  const encontrados = [], noEncontrados = [], notas = [];\n\n  for (const q of pedidos) {\n    const t = tipos[q.tipo];\n    if (!t) continue;\n    let filas = catalogo.filter(c => c.tipo === t.tipo);\n    if (t.extra === 'contrato' && /^\\d+$/.test(q.contrato || '')) filas = filas.filter(c => c.contrato === q.contrato);\n\n    let desde = esMes(q.desde) ? q.desde : (esMes(q.hasta) ? q.hasta : '');\n    let hasta = esMes(q.hasta) ? q.hasta : desde;\n    if (desde > hasta) [desde, hasta] = [hasta, desde];\n\n    if (t.tipo === 'RECIBO') {\n      const cuil = String(q.cuil || '').replace(/\\D/g, '');\n      if (cuil.length === 11) filas = filas.filter(c => c.cuil === cuil);\n      else if (q.persona) {\n        // Nombre → CUIL contra la pestaña \"personas\" (sale de la nómina del F931 en Excel).\n        if (!personas.length) {\n          notas.push(`Para el recibo de ${esc(q.persona)} pasame su CUIL: todavía no hay ninguna nómina cargada para buscar por nombre.`);\n          continue;\n        }\n        const hits = buscarPersona(q.persona, desde ? rangoMeses(desde, hasta) : null);\n        if (!hits.length) {\n          notas.push(`No encontré a ${esc(q.persona)} en la nómina. Probá con el apellido o pasame el CUIL.`);\n          continue;\n        }\n        if (hits.length > 1) {\n          notas.push(`Hay ${hits.length} personas que coinciden con \"${esc(q.persona)}\": ${hits.map(h => `${esc(h.nombre)} (${h.cuil})`).join(', ')}. Decime cuál.`);\n          continue;\n        }\n        filas = filas.filter(c => c.cuil === hits[0].cuil);\n      }\n    }\n\n    let elegidos;\n    if (desde) {\n      elegidos = filas.filter(c => c.periodo >= desde && c.periodo <= hasta);\n    } else if (t.fecha_en_nombre === 'dia') {\n      // Sin período: el último emitido.\n      const ult = filas.reduce((m, c) => ((c.fecha || c.periodo) > m ? (c.fecha || c.periodo) : m), '');\n      elegidos = filas.filter(c => (c.fecha || c.periodo) === ult);\n    } else {\n      // Sin período: el último mes cargado.\n      const ult = filas.reduce((m, c) => (c.periodo > m ? c.periodo : m), '');\n      elegidos = filas.filter(c => c.periodo === ult);\n    }\n    elegidos = ultimasVersiones(elegidos);\n\n    if (elegidos.length) encontrados.push(...elegidos);\n    else {\n      const per = desde ? (desde === hasta ? ` de ${mesTxt(desde)}` : ` de ${mesTxt(desde)} a ${mesTxt(hasta)}`) : '';\n      const ult = filas.reduce((m, c) => (c.periodo > m ? c.periodo : m), '');\n      const extra = filas.length && desde ? ` (el último cargado es de ${mesTxt(ult)})` : (filas.length ? '' : ' (no hay ninguno cargado)');\n      noEncontrados.push(`${t.descripcion}${per}${extra}`);\n    }\n  }\n\n  // Sin duplicados (dos pedidos pueden apuntar al mismo archivo).\n  const vistos = new Set();\n  const unicos = encontrados.filter(c => !vistos.has(c.drive_file_id) && vistos.add(c.drive_file_id));\n  unicos.sort((x, y) => (x.periodo + x.tipo + x.cuil).localeCompare(y.periodo + y.tipo + y.cuil));\n\n  const lineas = [];\n  if (unicos.length) {\n    lineas.push(unicos.length === 1 ? 'Te mando:' : `Te mando ${unicos.length} documentos:`);\n    unicos.slice(0, 30).forEach(c => lineas.push('• ' + esc(etiqueta(c))));\n    if (unicos.length > 30) lineas.push(`… y ${unicos.length - 30} más.`);\n  }\n  if (noEncontrados.length) {\n    if (lineas.length) lineas.push('');\n    lineas.push('No encontré:', ...noEncontrados.map(x => '• ' + esc(x)));\n  }\n  if (notas.length) { if (lineas.length) lineas.push(''); lineas.push(...notas); }\n  if (!lineas.length) lineas.push(p.aclaracion ? esc(p.aclaracion) : 'No entendí qué documento necesitás. Escribí \"ayuda\" para ver ejemplos.');\n  else if (p.aclaracion && !unicos.length) lineas.push('', esc(p.aclaracion));\n\n  salida.archivos = unicos.map(c => ({ id: c.drive_file_id, nombre: c.nombre_archivo }));\n  salida.zip = unicos.length > cfg.maxSueltos ? `documentos_BE_WATER_${ahora.slice(0, 10)}.zip` : '';\n  salida.estado = unicos.length ? (noEncontrados.length || notas.length ? 'entregado_parcial' : 'entregado')\n    : (noEncontrados.length ? 'no_encontrado' : 'aclaracion');\n  salida.texto = lineas.join('\\n');\n}\n\nsalida.filaAcceso = [\n  id.trace_id, ahora, id.user_id, id.nombre, id.texto,\n  salida.archivos.map(a => a.nombre).join(', ').slice(0, 45000), salida.estado,\n];\nreturn [{ json: salida }];\n"
+        "jsCode": "// Resuelve lo que interpretó el modelo (Gemini o, si falló, Groq) contra el catálogo: búsqueda exacta por tipo y período.\n// Entrega siempre la última rectificativa y avisa si hay versiones anteriores.\n// Arma el texto de respuesta, la lista de archivos a bajar y la fila del registro de accesos.\nconst cfg = $('Config').first().json;\nconst id = $('Identificar').first().json;\nconst rangos = $('Leer planilla').first().json.valueRanges || [];\n\nconst tabla = (vr) => {\n  const v = (vr && vr.values) || [];\n  const h = (v[0] || []).map(x => String(x).trim());\n  return v.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, String(r[i] ?? '').trim()])));\n};\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];\nconst mesTxt = p => { const [a, m] = p.split('-'); return `${MESES[+m - 1]} ${a}`; };\nconst fechaTxt = f => f.split('-').reverse().join('/');\nconst esMes = p => /^\\d{4}-(0[1-9]|1[0-2])$/.test(p || '');\nconst sigMes = p => { const [a, m] = p.split('-').map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`; };\nconst rangoMeses = (d, h) => { const r = []; for (let p = d; p <= h && r.length < 24; p = sigMes(p)) r.push(p); return r; };\n\nconst ahora = new Date().toLocaleString('sv-SE', { timeZone: cfg.zona });\nconst mesActual = ahora.slice(0, 7);\n\nconst tipos = {};\nfor (const t of tabla(rangos[1])) if (t.tipo && (t.activo || '').toUpperCase() === 'SI') tipos[t.tipo] = t;\n// Los tipos internos (p. ej. NOMINA_DATOS) son datos para el bot: nunca se entregan.\nconst catalogo = tabla(rangos[2]).filter(c => c.tipo && c.drive_file_id && (c.vigente || 'SI').toUpperCase() !== 'NO'\n  && !cfg.tiposInternos.includes(c.tipo));\n\n// Personas por período (pestaña \"personas\"): nombre y CUIL, para pedir recibos por nombre.\nconst sinTildes = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');\nconst palabras = s => sinTildes(s).replace(/[^a-z0-9ñ ]/g, ' ').split(/\\s+/).filter(Boolean);\nconst personas = tabla(rangos[3]).filter(x => /^\\d{11}$/.test(x.cuil) && x.nombre);\nconst nombrePorCuil = {};\npersonas.forEach(x => { nombrePorCuil[x.cuil] = x.nombre; });\nfunction buscarPersona(texto, meses) {\n  const buscadas = palabras(texto);\n  if (!buscadas.length) return [];\n  const coincide = x => { const p = palabras(x.nombre); return buscadas.every(b => p.some(w => w.startsWith(b))); };\n  // Primero en la nómina del período pedido; si ese mes no tiene nómina cargada, en cualquiera.\n  let hits = personas.filter(x => (!meses || meses.includes(x.periodo)) && coincide(x));\n  if (!hits.length && meses && !personas.some(x => meses.includes(x.periodo))) hits = personas.filter(coincide);\n  const porCuil = new Map();\n  hits.forEach(h => porCuil.set(h.cuil, h));\n  return [...porCuil.values()];\n}\n\nconst esDia = tipo => (tipos[tipo] || {}).fecha_en_nombre === 'dia';\nconst cuando = c => (esDia(c.tipo) && c.fecha ? fechaTxt(c.fecha) : mesTxt(c.periodo));\nconst rect = c => parseInt(c.rectificativa, 10) || 0;\n\n// De cada documento (tipo + fecha + CUIL + contrato + descripción) se queda con la última rectificativa.\nfunction ultimasVersiones(filas) {\n  const grupos = new Map();\n  for (const c of filas) {\n    const k = [c.tipo, c.periodo, c.fecha, c.cuil, c.contrato, c.descripcion].join('|');\n    if (!grupos.has(k)) grupos.set(k, []);\n    grupos.get(k).push(c);\n  }\n  return [...grupos.values()].map(v => {\n    v.sort((x, y) => rect(y) - rect(x));\n    return { ...v[0], anteriores: v.length - 1 };\n  });\n}\n\nfunction etiqueta(c) {\n  const t = tipos[c.tipo] || { descripcion: c.tipo };\n  let s = `${t.descripcion} — ${cuando(c)}`;\n  if (c.cuil) s += nombrePorCuil[c.cuil] ? ` — ${nombrePorCuil[c.cuil]} (${c.cuil})` : ` — CUIL ${c.cuil}`;\n  if (c.descripcion) s += ` — ${c.descripcion.replace(/-/g, ' ')}`;\n  if (rect(c)) s += ` (rectificativa ${rect(c)}${c.anteriores ? `; hay ${c.anteriores} versión${c.anteriores > 1 ? 'es' : ''} anterior${c.anteriores > 1 ? 'es' : ''}` : ''})`;\n  return s;\n}\n\n// ---------- Respuesta del modelo: Gemini (principal) o Groq (respaldo) ----------\n// Referencias por nombre: entre Gemini y Resolver hay un IF y, a veces, Groq.\nconst gem = $('Gemini').first().json;\nconst groq = $('Groq').isExecuted ? $('Groq').first().json : null;\nconst errTxt = x => String((x && x.error && (x.error.message || JSON.stringify(x.error))) || JSON.stringify(x || {}).slice(0, 300)).slice(0, 400);\nconst leerGemini = x => { try { return JSON.parse(x.candidates[0].content.parts.filter(y => !y.thought).map(y => y.text).join('')); } catch (e) { return null; } };\nconst leerGroq = x => { try { return JSON.parse(x.choices[0].message.content); } catch (e) { return null; } };\nlet p = leerGemini(gem);\nlet modeloUsado = cfg.modelo;\nif (!(p && p.accion) && groq) { p = leerGroq(groq); modeloUsado = cfg.modeloRespaldo; }\n\n// aviso_admin: para el administrador del cliente (por el canal). alerta: técnica, para Traza.\nconst salida = { trace_id: id.trace_id, texto: '', estado: '', archivos: [], zip: '', aviso_admin: '', alerta: '', modelo: modeloUsado };\nconst cabecera = t => `<b>Núcleo: ${t}</b>\\ntrace_id <code>${esc(id.trace_id)}</code>`;\nif (p && p.accion && modeloUsado !== cfg.modelo) {\n  salida.alerta = [\n    cabecera('respondió el respaldo'),\n    `<b>${esc(cfg.modelo)}:</b> ${esc(errTxt(gem))}`,\n    `El usuario recibió su respuesta con ${esc(cfg.modeloRespaldo)}.`,\n  ].join('\\n');\n}\n\nif (!p || !p.accion) {\n  salida.texto = 'No pude procesar el pedido en este momento. Probá de nuevo en unos minutos.';\n  salida.estado = 'error_modelo';\n  salida.modelo = '';\n  salida.alerta = [\n    cabecera('fallaron los dos modelos'),\n    `<b>${esc(cfg.modelo)}:</b> ${esc(errTxt(gem))}`,\n    `<b>${esc(cfg.modeloRespaldo)}:</b> ${groq ? esc(errTxt(groq)) : 'no se llamó (Gemini respondió, pero sin un JSON válido)'}`,\n  ].join('\\n');\n} else if (p.accion === 'ayuda') {\n  salida.estado = 'ayuda';\n  salida.texto = [\n    `Hola${id.nombre ? ' ' + esc(id.nombre.split(' ')[0]) : ''}. Te paso los documentos de la empresa que estén cargados. Pedime, por ejemplo:`,\n    '• el F931 de octubre',\n    '• el IVA de septiembre',\n    '• la constancia de ARCA',\n    '• los recibos de octubre, o el recibo de octubre del CUIL 20123456789',\n    '• el legajo de octubre, o el legajo de abril a octubre',\n  ].join('\\n');\n} else if (p.accion === 'fuera_de_alcance') {\n  salida.estado = 'fuera_de_alcance';\n  salida.texto = 'Sólo puedo entregar documentos de la empresa y armar el legajo del contratista. Escribí \"ayuda\" para ver ejemplos.';\n} else if (p.accion === 'legajo') {\n  // ---------- Legajo ----------\n  const contrato = /^\\d+$/.test(p.contrato || '') ? p.contrato : cfg.contrato;\n  let desde = esMes(p.desde) ? p.desde : (esMes(p.hasta) ? p.hasta : cfg.mesAnterior);\n  let hasta = esMes(p.hasta) ? p.hasta : desde;\n  if (desde > hasta) [desde, hasta] = [hasta, desde];\n  const meses = rangoMeses(desde, hasta);\n  hasta = meses[meses.length - 1];\n\n  // Documentos que la operadora acepta en lugar de otro (decisión del 30/11: la plataforma de control acepta\n  // el comprobante de pago del F931 o el plan de pagos).\n  const ALTERNATIVAS = { F931_PAGO: 'PLAN_PAGO' };\n  const archivos = [], completos = [], incompletos = [], faltan = [], notasAlt = [];\n  for (const [n, nombreItem] of Object.entries(cfg.itemsLegajo)) {\n    const tiposItem = Object.values(tipos).filter(t => t.item_legajo === n);\n    let esperados = 0, encontrados = 0;\n    const huecos = [];\n    for (const t of tiposItem) {\n      const delContrato = c => t.extra !== 'contrato' || c.contrato === contrato;\n      const filas = catalogo.filter(c => c.tipo === t.tipo && delContrato(c));\n      if (t.fecha_en_nombre === 'dia') {\n        // Documento no mensual: vale el último emitido hasta el fin del período.\n        esperados++;\n        const vigentes = ultimasVersiones(filas.filter(c => c.periodo <= hasta)).sort((x, y) => (y.fecha || y.periodo).localeCompare(x.fecha || x.periodo));\n        if (vigentes.length) { encontrados++; archivos.push({ ...vigentes[0], item: n }); }\n        else huecos.push(t.descripcion);\n      } else {\n        for (const mes of meses) {\n          esperados++;\n          const v = ultimasVersiones(filas.filter(c => c.periodo === mes));\n          if (v.length) { encontrados++; v.forEach(c => archivos.push({ ...c, item: n })); continue; }\n          // Alternativa aceptada por la operadora (p. ej., el plan de pagos en lugar del comprobante\n          // de pago del F931): el último plan emitido hasta el mes siguiente al período, que es\n          // cuando vence ese F931.\n          const alt = ALTERNATIVAS[t.tipo];\n          const plan = alt && ultimasVersiones(catalogo.filter(c => c.tipo === alt && c.periodo <= sigMes(mes)))\n            .sort((x, y) => (y.fecha || y.periodo).localeCompare(x.fecha || x.periodo))[0];\n          if (plan) {\n            encontrados++;\n            archivos.push({ ...plan, item: n });\n            notasAlt.push(`${n}. ${nombreItem}${meses.length > 1 ? ` (${mesTxt(mes)})` : ''}: va el ${(tipos[alt] || {}).descripcion || alt} del ${cuando(plan)}, porque no hay comprobante de pago.`);\n          } else huecos.push(meses.length > 1 ? `${t.descripcion} de ${mesTxt(mes)}` : t.descripcion);\n        }\n      }\n    }\n    if (!esperados) continue;\n    if (encontrados === esperados) completos.push(n);\n    else if (encontrados === 0) faltan.push(`${n}. ${nombreItem}`);\n    else incompletos.push(`${n}. ${nombreItem}: falta ${huecos.join('; ')}`);\n  }\n\n  const totalItems = Object.keys(cfg.itemsLegajo).length;\n  const periodoTxt = meses.length > 1 ? `${mesTxt(desde)} a ${mesTxt(hasta)}` : mesTxt(desde);\n  const lineas = [`<b>Legajo del contrato ${esc(contrato)}, ${periodoTxt}</b>`, `Completos: ${completos.length} de ${totalItems} ítems.`];\n  if (incompletos.length) lineas.push('', '<b>Incompletos</b>', ...incompletos.map(x => '• ' + esc(x)));\n  if (faltan.length) lineas.push('', '<b>Faltan</b>', ...faltan.map(x => '• ' + esc(x)));\n  if (notasAlt.length) lineas.push('', ...notasAlt.map(x => esc(x)));\n  const rects = archivos.filter(c => c.anteriores);\n  if (rects.length) lineas.push('', 'Van las últimas rectificativas de: ' + rects.map(c => esc(c.nombre_archivo)).join(', ') + '.');\n  if (!archivos.length) lineas.push('', 'No hay ningún documento cargado para ese período.');\n\n  // Lo que hay cargado de esos meses y no es del legajo: se avisa para que no parezca perdido.\n  const usados = new Set(archivos.map(c => c.drive_file_id));\n  const otros = ultimasVersiones(catalogo.filter(c => meses.includes(c.periodo) && !usados.has(c.drive_file_id)\n    && !(tipos[c.tipo] || {}).item_legajo));\n  if (otros.length) {\n    const porTipo = {};\n    otros.forEach(c => { const d = (tipos[c.tipo] || {}).descripcion || c.tipo; porTipo[d] = (porTipo[d] || 0) + 1; });\n    const lista = Object.entries(porTipo).map(([d, k]) => (k > 1 ? `${d} (${k})` : d)).join('; ');\n    lineas.push('', `Además hay ${otros.length} documento${otros.length > 1 ? 's' : ''} de ${periodoTxt} que no ${otros.length > 1 ? 'son' : 'es'} del legajo: ${esc(lista)}. Pedímel${otros.length > 1 ? 'os' : 'o'} suelt${otros.length > 1 ? 'os' : 'o'} si ${otros.length > 1 ? 'los' : 'lo'} necesitás.`);\n  }\n\n  // Un mismo plan puede cubrir varios meses: va una sola vez en el ZIP.\n  const vistosLegajo = new Set();\n  archivos.splice(0, archivos.length, ...archivos.filter(c => !vistosLegajo.has(c.drive_file_id) && vistosLegajo.add(c.drive_file_id)));\n\n  salida.archivos = archivos.map(c => ({ id: c.drive_file_id, nombre: `${String(c.item).padStart(2, '0')}_${c.nombre_archivo}` }));\n  salida.zip = archivos.length ? `legajo_${contrato}_${meses.length > 1 ? `${desde}_a_${hasta}` : desde}.zip` : '';\n  salida.estado = !archivos.length ? 'no_encontrado' : (completos.length === totalItems ? 'entregado' : 'entregado_parcial');\n  salida.texto = lineas.join('\\n');\n} else {\n  // ---------- Documentos sueltos ----------\n  const pedidos = Array.isArray(p.pedidos) ? p.pedidos : [];\n  const encontrados = [], noEncontrados = [], notas = [];\n\n  for (const q of pedidos) {\n    const t = tipos[q.tipo];\n    if (!t) continue;\n    let filas = catalogo.filter(c => c.tipo === t.tipo);\n    if (t.extra === 'contrato' && /^\\d+$/.test(q.contrato || '')) filas = filas.filter(c => c.contrato === q.contrato);\n\n    let desde = esMes(q.desde) ? q.desde : (esMes(q.hasta) ? q.hasta : '');\n    let hasta = esMes(q.hasta) ? q.hasta : desde;\n    if (desde > hasta) [desde, hasta] = [hasta, desde];\n\n    if (t.tipo === 'RECIBO') {\n      const cuil = String(q.cuil || '').replace(/\\D/g, '');\n      if (cuil.length === 11) filas = filas.filter(c => c.cuil === cuil);\n      else if (q.persona) {\n        // Nombre → CUIL contra la pestaña \"personas\" (sale de la nómina del F931 en Excel).\n        if (!personas.length) {\n          notas.push(`Para el recibo de ${esc(q.persona)} pasame su CUIL: todavía no hay ninguna nómina cargada para buscar por nombre.`);\n          continue;\n        }\n        const hits = buscarPersona(q.persona, desde ? rangoMeses(desde, hasta) : null);\n        if (!hits.length) {\n          notas.push(`No encontré a ${esc(q.persona)} en la nómina. Probá con el apellido o pasame el CUIL.`);\n          continue;\n        }\n        if (hits.length > 1) {\n          notas.push(`Hay ${hits.length} personas que coinciden con \"${esc(q.persona)}\": ${hits.map(h => `${esc(h.nombre)} (${h.cuil})`).join(', ')}. Decime cuál.`);\n          continue;\n        }\n        filas = filas.filter(c => c.cuil === hits[0].cuil);\n      }\n    }\n\n    let elegidos;\n    if (desde) {\n      elegidos = filas.filter(c => c.periodo >= desde && c.periodo <= hasta);\n    } else if (t.fecha_en_nombre === 'dia') {\n      // Sin período: el último emitido.\n      const ult = filas.reduce((m, c) => ((c.fecha || c.periodo) > m ? (c.fecha || c.periodo) : m), '');\n      elegidos = filas.filter(c => (c.fecha || c.periodo) === ult);\n    } else {\n      // Sin período: el último mes cargado.\n      const ult = filas.reduce((m, c) => (c.periodo > m ? c.periodo : m), '');\n      elegidos = filas.filter(c => c.periodo === ult);\n    }\n    elegidos = ultimasVersiones(elegidos);\n\n    if (elegidos.length) encontrados.push(...elegidos);\n    else {\n      const per = desde ? (desde === hasta ? ` de ${mesTxt(desde)}` : ` de ${mesTxt(desde)} a ${mesTxt(hasta)}`) : '';\n      const ult = filas.reduce((m, c) => (c.periodo > m ? c.periodo : m), '');\n      const extra = filas.length && desde ? ` (el último cargado es de ${mesTxt(ult)})` : (filas.length ? '' : ' (no hay ninguno cargado)');\n      noEncontrados.push(`${t.descripcion}${per}${extra}`);\n    }\n  }\n\n  // Sin duplicados (dos pedidos pueden apuntar al mismo archivo).\n  const vistos = new Set();\n  const unicos = encontrados.filter(c => !vistos.has(c.drive_file_id) && vistos.add(c.drive_file_id));\n  unicos.sort((x, y) => (x.periodo + x.tipo + x.cuil).localeCompare(y.periodo + y.tipo + y.cuil));\n\n  const lineas = [];\n  if (unicos.length) {\n    lineas.push(unicos.length === 1 ? 'Te mando:' : `Te mando ${unicos.length} documentos:`);\n    unicos.slice(0, 30).forEach(c => lineas.push('• ' + esc(etiqueta(c))));\n    if (unicos.length > 30) lineas.push(`… y ${unicos.length - 30} más.`);\n  }\n  if (noEncontrados.length) {\n    if (lineas.length) lineas.push('');\n    lineas.push('No encontré:', ...noEncontrados.map(x => '• ' + esc(x)));\n  }\n  if (notas.length) { if (lineas.length) lineas.push(''); lineas.push(...notas); }\n  if (!lineas.length) lineas.push(p.aclaracion ? esc(p.aclaracion) : 'No entendí qué documento necesitás. Escribí \"ayuda\" para ver ejemplos.');\n  else if (p.aclaracion && !unicos.length) lineas.push('', esc(p.aclaracion));\n\n  salida.archivos = unicos.map(c => ({ id: c.drive_file_id, nombre: c.nombre_archivo }));\n  salida.zip = unicos.length > cfg.maxSueltos ? `documentos_BE_WATER_${ahora.slice(0, 10)}.zip` : '';\n  salida.estado = unicos.length ? (noEncontrados.length || notas.length ? 'entregado_parcial' : 'entregado')\n    : (noEncontrados.length ? 'no_encontrado' : 'aclaracion');\n  salida.texto = lineas.join('\\n');\n}\n\nsalida.filaAcceso = [\n  id.trace_id, ahora, id.user_id, id.nombre, id.texto,\n  salida.archivos.map(a => a.nombre).join(', ').slice(0, 45000), salida.estado,\n];\nreturn [{ json: salida }];\n"
       },
-      "id": "76363857-1257-418a-9b7b-6cbe8dda89b3",
+      "id": "c70692f9-b19e-417b-8487-26303c9033d2",
       "name": "Resolver",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1980,
-        80
+        -1312,
+        624
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Alguien fuera de la lista blanca (o con un rol sin acceso todavía): no recibe nada.\n// Se registra el intento y se le avisa al administrador con el user_id, que es lo que hace\n// falta para darlo de alta en la pestaña \"usuarios\".\nconst id = $('Identificar').first().json;\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst ahora = new Date().toLocaleString('sv-SE', { timeZone: $('Config').first().json.zona });\n\nconst texto = id.motivo === 'rol_sin_acceso'\n  ? 'Tu usuario todavía no tiene documentos habilitados. Pedile acceso a la administración de la empresa.'\n  : 'Este bot es privado. Si trabajás con la empresa, pedile acceso a la administración y mandale este número: ' + esc(id.user_id);\n\nconst aviso_admin = [\n  '<b>Pedido sin acceso</b>',\n  `Usuario: ${esc(id.nombre || '(sin nombre)')} — <code>${esc(id.user_id)}</code> (${esc(id.canal)})`,\n  `Motivo: ${id.motivo === 'rol_sin_acceso' ? 'su rol todavía no tiene acceso' : 'no está en la pestaña usuarios'}`,\n  `Pidió: ${esc(id.texto.slice(0, 300))}`,\n  'Para darle acceso, agregalo en la pestaña <code>usuarios</code> con activo = SI.',\n].join('\\n');\n\nreturn [{ json: {\n  trace_id: id.trace_id,\n  texto,\n  estado: 'rechazado',\n  archivos: [],\n  zip: '',\n  aviso_admin,\n  filaAcceso: [id.trace_id, ahora, id.user_id, id.nombre, id.texto, '', 'rechazado_' + id.motivo],\n} }];\n"
+        "jsCode": "// Alguien fuera de la lista blanca (o con un rol sin acceso todavía): no recibe nada.\n// Se registra el intento y se le avisa al administrador con el user_id, que es lo que hace\n// falta para darlo de alta en la pestaña \"usuarios\".\nconst id = $('Identificar').first().json;\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst ahora = new Date().toLocaleString('sv-SE', { timeZone: $('Config').first().json.zona });\n\nconst texto = id.motivo === 'rol_sin_acceso'\n  ? 'Tu usuario todavía no tiene documentos habilitados. Pedile acceso a la administración de la empresa.'\n  : 'Este bot es privado. Si trabajás con la empresa, pedile acceso a la administración: identificate con tu nombre '\n    + 'y tu organización, y mandale tu ' + (id.canal === 'whatsapp' ? 'número' : 'ID de Telegram') + ': ' + esc(id.user_id)\n    + '. Si te autorizan, te dan de alta.';\n\nconst aviso_admin = [\n  '<b>Pedido sin acceso</b>',\n  `Usuario: ${esc(id.nombre || '(sin nombre)')} — <code>${esc(id.user_id)}</code> (${esc(id.canal)})`,\n  `Motivo: ${id.motivo === 'rol_sin_acceso' ? 'su rol todavía no tiene acceso' : 'no está en la pestaña usuarios'}`,\n  `Pidió: ${esc(id.texto.slice(0, 300))}`,\n  'Para darle acceso, agregalo en la pestaña <code>usuarios</code> con activo = SI.',\n].join('\\n');\n\nreturn [{ json: {\n  trace_id: id.trace_id,\n  texto,\n  estado: 'rechazado',\n  archivos: [],\n  zip: '',\n  aviso_admin,\n  filaAcceso: [id.trace_id, ahora, id.user_id, id.nombre, id.texto, '', 'rechazado_' + id.motivo],\n} }];\n"
       },
-      "id": "18d6cd3e-b01b-4945-a5c4-14d7722f0548",
+      "id": "0d214709-16b9-4aee-b01b-a205230a0b8c",
       "name": "Sin acceso",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
-        340
+        -2192,
+        880
       ]
     },
     {
@@ -165,18 +171,18 @@
         "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Config').first().json.planilla + '/values/accesos%21A%3AG:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS' }}",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
-        "options": {},
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ values: [($('Resolver').isExecuted ? $('Resolver') : $('Sin acceso')).first().json.filaAcceso] }) }}"
+        "jsonBody": "={{ JSON.stringify({ values: [($('Resolver').isExecuted ? $('Resolver') : $('Sin acceso')).first().json.filaAcceso] }) }}",
+        "options": {}
       },
-      "id": "6966022f-48b7-4660-8c08-23461c88dc8f",
+      "id": "f14f7812-9c49-4da7-8a37-26b3147b5a00",
       "name": "Registrar acceso",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2640,
-        200
+        -640,
+        736
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -210,26 +216,26 @@
         },
         "options": {}
       },
-      "id": "cc8f6d32-33a0-4cc2-90d4-3d18bd7ad9e1",
+      "id": "0d33e9da-da6c-4e44-927a-d3b3be624a92",
       "name": "¿Hay archivos?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2860,
-        200
+        -432,
+        736
       ]
     },
     {
       "parameters": {
         "jsCode": "return $('Resolver').first().json.archivos.map(a => ({ json: a }));"
       },
-      "id": "0bac8640-0fbe-4b9f-abbb-a23707e93ad7",
+      "id": "a765840d-2b32-42dc-87ee-08133d227dab",
       "name": "Archivos a bajar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3080,
-        80
+        -192,
+        624
       ]
     },
     {
@@ -240,19 +246,18 @@
         "options": {
           "response": {
             "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "data"
+              "responseFormat": "file"
             }
           }
         }
       },
-      "id": "644a22c7-e600-40de-8722-64a4b3dad801",
+      "id": "2336138c-1b71-493b-94c8-135d78686e69",
       "name": "Bajar de Drive",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3300,
-        80
+        16,
+        624
       ],
       "credentials": {
         "googleDriveOAuth2Api": {
@@ -265,13 +270,13 @@
       "parameters": {
         "jsCode": "// Les pone a los archivos bajados el nombre del catálogo y, si son muchos o es un legajo,\n// los junta en un solo item para que el nodo \"Comprimir\" arme el ZIP.\nconst r = $('Resolver').first().json;\nconst bajados = $input.all();\n\nconst items = bajados.map((it, i) => {\n  const b = { ...it.binary.data, fileName: r.archivos[i].nombre };\n  return { json: { nombre: r.archivos[i].nombre }, binary: { data: b } };\n});\n\nif (!r.zip) return items.map(it => ({ json: { ...it.json, zip: '' }, binary: it.binary }));\n\nconst binary = {};\nitems.forEach((it, i) => { binary['f' + i] = it.binary.data; });\nreturn [{ json: { zip: r.zip, campos: Object.keys(binary).join(',') }, binary }];\n"
       },
-      "id": "ae0a64b2-0737-4a51-bd7f-ff23cab9835c",
+      "id": "d84a4393-e2ac-4c4f-aa7d-f25c027f6607",
       "name": "Empaquetar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3520,
-        80
+        240,
+        624
       ]
     },
     {
@@ -299,43 +304,41 @@
         },
         "options": {}
       },
-      "id": "69e2ca1b-0537-4d88-b625-df58577c4eb7",
+      "id": "a8e710dd-49fb-438e-a74b-b2f7e35b79f0",
       "name": "¿ZIP?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3740,
-        80
+        464,
+        624
       ]
     },
     {
       "parameters": {
         "operation": "compress",
         "binaryPropertyName": "={{ $json.campos }}",
-        "outputFormat": "zip",
-        "fileName": "={{ $json.zip }}",
-        "binaryPropertyOutput": "data"
+        "fileName": "={{ $json.zip }}"
       },
-      "id": "8a9ab671-8f77-48ad-bad7-77f99ee487e6",
+      "id": "799551f5-8e36-42f9-ab44-5320bb9d88e3",
       "name": "Comprimir",
       "type": "n8n-nodes-base.compression",
       "typeVersion": 1.1,
       "position": [
-        3960,
-        -20
+        688,
+        528
       ]
     },
     {
       "parameters": {
         "jsCode": "// Respuesta del núcleo al canal: un item por mensaje, en orden.\n//   { tipo: 'texto', texto }               → mandarlo al usuario\n//   { tipo: 'archivo', nombre } + binary.data → mandarlo al usuario como documento\n//   { tipo: 'aviso_admin', texto }         → mandarlo al administrador, no al usuario\n// Los textos vienen en HTML de Telegram (parse_mode HTML). El núcleo no sabe de qué canal viene.\nconst r = $('Resolver').isExecuted ? $('Resolver').first().json : $('Sin acceso').first().json;\nconst base = { trace_id: r.trace_id, estado: r.estado };\n\nconst salida = [{ json: { ...base, tipo: 'texto', texto: r.texto } }];\nfor (const it of $input.all()) {\n  if (it.binary && it.binary.data) {\n    salida.push({ json: { ...base, tipo: 'archivo', nombre: it.binary.data.fileName || '' }, binary: { data: it.binary.data } });\n  }\n}\nif (r.aviso_admin) salida.push({ json: { ...base, tipo: 'aviso_admin', texto: r.aviso_admin } });\nreturn salida;\n"
       },
-      "id": "818c017a-92e3-4200-96b0-34bc05191714",
+      "id": "ea09cf3e-a5fd-428c-9375-57dc0968a41d",
       "name": "Respuesta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4180,
-        200
+        896,
+        736
       ]
     },
     {
@@ -349,7 +352,7 @@
           },
           "conditions": [
             {
-              "id": "9521b2d0-d75f-4ef9-8bc2-0929f33de61d",
+              "id": "a18bd435-6f0e-4ffe-883d-dda1513bf5fc",
               "leftValue": "={{ (($json.candidates || [])[0]?.content?.parts || []).some(x => !x.thought && x.text) }}",
               "rightValue": "",
               "operator": {
@@ -363,13 +366,13 @@
         },
         "options": {}
       },
-      "id": "7bc1164a-822c-47ad-9e3f-1c8409f482a6",
+      "id": "e9ac8888-0780-4ec1-9586-c26cf4e2fd3c",
       "name": "¿Respondió Gemini?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1540,
-        80
+        -1744,
+        624
       ]
     },
     {
@@ -378,22 +381,21 @@
         "url": "https://api.groq.com/openai/v1/chat/completions",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 20000
-        },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($('Pedido al modelo').first().json.groq) }}"
+        "jsonBody": "={{ JSON.stringify($('Pedido al modelo').first().json.groq) }}",
+        "options": {
+          "timeout": 20000
+        }
       },
-      "id": "a212e725-3f01-40cb-a4bd-6f1cb47d4e7f",
+      "id": "98cc900a-1505-425d-a160-1997de49353a",
       "name": "Groq",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1760,
-        240
+        -1520,
+        784
       ],
-      "onError": "continueRegularOutput",
       "retryOnFail": true,
       "maxTries": 2,
       "waitBetweenTries": 2000,
@@ -402,7 +404,8 @@
           "id": "",
           "name": "Cliente - Groq"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -415,7 +418,7 @@
           },
           "conditions": [
             {
-              "id": "9a3efc8a-6f08-4dbf-881e-e20a395c59f0",
+              "id": "04403513-0588-4204-b694-ad02ba5e74a9",
               "leftValue": "={{ !!$json.alerta }}",
               "rightValue": "",
               "operator": {
@@ -429,32 +432,38 @@
         },
         "options": {}
       },
-      "id": "56afd697-84ac-428b-aaac-507895749551",
+      "id": "567f099b-cb06-4757-9fd5-b914b161cb1c",
       "name": "¿Alerta técnica?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2200,
-        80
+        -1088,
+        624
       ]
     },
     {
       "parameters": {
-        "chatId": "<TELEGRAM_CHAT_ID_ALERTAS>",
+        "chatId": "<TELEGRAM_CHAT_ID_ADMIN>",
         "text": "={{ $('Resolver').first().json.alerta }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
         }
       },
-      "id": "9fb1a536-0d1d-435b-833f-e7ca4f5892d7",
+      "id": "b07d1291-9f93-49df-b196-efcca33d8df6",
       "name": "Alerta a Traza",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2420,
-        -80
+        -864,
+        464
       ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Traza - Telegram alertas"
+        }
+      },
       "onError": "continueRegularOutput"
     }
   ],
@@ -716,13 +725,10 @@
     }
   },
   "settings": {
-    "executionOrder": "v1",
-    "timezone": "America/Argentina/Buenos_Aires"
+    "executionOrder": "v1"
   },
   "active": false,
   "pinData": {},
-  "meta": {
-    "templateCredsSetupCompleted": true
-  },
+  "meta": {},
   "tags": []
 }

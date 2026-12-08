@@ -156,3 +156,74 @@ devolvía `{ json: … }` y descartaba `binary`.
 
 **Regla:** un nodo Code que transforma items tiene que conservar el binario, aunque sólo toque
 el texto. Es la versión con archivos de "insertar un nodo cambia lo que reciben los de abajo".
+
+## Producción — El "Probar" de Meta llegaba, los mensajes reales no
+
+**Síntoma:** con el número propio ya registrado, el webhook verificado y el campo `messages`
+suscripto, el botón "Probar" del panel de Meta disparaba una ejecución en n8n. Pero un "hola"
+desde un celular quedaba con doble tilde gris y en n8n no aparecía nada.
+
+**Causa:** la app está suscripta al webhook, pero la **cuenta de WhatsApp Business** también
+tiene que estar suscripta a la app. Con el número de prueba eso viene hecho; con una cuenta
+nueva, no. Ningún panel lo muestra.
+
+**Arreglo:** `POST /{WABA_ID}/subscribed_apps` con el token del usuario del sistema
+(`scripts/whatsapp/suscribir-waba.sh`). El siguiente "hola" llegó al instante.
+
+**Regla:** si el "Probar" llega y lo real no, el problema está entre la cuenta y la app, no en
+el webhook. Repetirlo con cada número o cuenta nueva.
+
+## Producción — Importar un workflow no trae su configuración
+
+**Síntoma:** al publicar en producción el canal de WhatsApp, y después el catalogador, los dos
+quedaron **sin Error Workflow**: si fallaban, no iba a llegar ninguna alerta. Se notó al
+revisarlos, no por una falla.
+
+**Causa:** el JSON exportado de n8n trae nodos y conexiones, pero al importarlo no se aplican sus
+*settings*, y el Error Workflow es uno de ellos.
+
+**Arreglo:** configurarlo a mano en cada workflow publicado (⋯ → Settings → Error Workflow) y
+agregarlo a la lista de chequeo de cada pasaje a producción.
+
+**Regla:** después de importar, revisar credenciales **y** settings. Un workflow sin Error
+Workflow falla en silencio.
+
+## Producción — El recibo de "Pérez" no aparecía
+
+**Síntoma:** la primera versión de los recibos por apellido suponía que la nómina escribe
+"APELLIDO NOMBRE" y buscaba el apellido al principio.
+
+**Causa:** al mirar una nómina real exportada de ARCA, el nombre venía como **"NOMBRE
+APELLIDO"**. Con esa búsqueda, ningún recibo nombrado por apellido se habría catalogado.
+
+**Arreglo:** cada palabra del nombre del archivo se compara como **palabra entera** en cualquier
+posición del nombre (sin tildes ni mayúsculas). Los apellidos compuestos o repetidos se
+desambiguan con guiones: `SAN-MARTIN`, `PEREZ-JUAN`. Si hay dos coincidencias, se rechaza con
+el motivo, nunca se elige una.
+
+**Regla:** no suponer el formato de un dato externo; mirarlo. Y ante la duda entre dos
+empleados, rechazar: un recibo de sueldo entregado a quien no corresponde es el peor error
+posible del bot.
+
+## Producción — El `.xls` de ARCA no es un Excel
+
+**Síntoma:** al abrir la nómina en el Drive, Google Sheets ofrece convertirla, y quien carga
+puede terminar subiendo un `.xlsx` en lugar del `.xls` original.
+
+**Causa:** el `.xls` que exporta ARCA es, por dentro, una **página HTML** con tablas y extensión
+`.xls`. Excel lo abre igual, pero se lee distinto que un Excel real, que es lo que es el `.xlsx`.
+
+**Arreglo:** el catalogador elige el lector por la extensión: HTML para `.xls`, Excel para
+`.xlsx`. Una hoja de cálculo nativa de Google no se acepta (no es un archivo).
+
+## Producción — Cuándo repetir un aviso
+
+**Problema:** el catalogador corre cada 5 minutos. Avisar de cada archivo rechazado en cada
+corrida serían doce avisos iguales por hora; avisar una sola vez deja mudo un rechazo cuyo motivo
+cambió (por ejemplo, porque se corrigió una regla del catalogador).
+
+**Arreglo:** el aviso se guarda junto con su motivo, y se repite sólo si el motivo cambia.
+
+**Regla menor, del mismo día:** al publicar un workflow con disparador por tiempo, n8n reinicia
+el reloj. Después de publicar, la primera corrida puede tardar el intervalo entero: no es una
+falla.

@@ -1,0 +1,649 @@
+{
+  "name": "Cliente - Catalogador",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "id": "275e1b55-6f8a-4032-b1fd-e8b085209ec0",
+      "name": "Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1328,
+        112
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "319bc994-b9b7-404a-8dc1-fe46ea11c1c1",
+      "name": "Correr a mano",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1328,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Constantes del catalogador. La carpeta raíz y la planilla son las de la empresa en el Drive.\nreturn [{ json: {\n  carpetaRaiz: '<ID_CARPETA_DRIVE>',\n  planilla: '<ID_PLANILLA>',\n  avisarA: '<TELEGRAM_CHAT_ID_ADMIN>', // chat de Telegram que recibe el resumen (el administrador; después, la contadora)\n} }];"
+      },
+      "id": "084f975c-701a-4710-b361-36dfae26506b",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1104,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files?pageSize=100&fields=files(id,name)&q=' + encodeURIComponent(\"'\" + $('Config').first().json.carpetaRaiz + \"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false\") }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {}
+      },
+      "id": "4bbd11e5-2747-4b01-8ea2-4593e1237fa8",
+      "name": "Carpetas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -880,
+        208
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Config').first().json.planilla + '/values:batchGet?ranges=tipos%21A%3AH&ranges=catalogo%21A%3AL&ranges=sin_catalogar%21A%3AE&ranges=personas%21A%3AD' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "091e9e08-1222-48ab-bfbb-1d9aa14198ee",
+      "name": "Leer planilla",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -656,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files?pageSize=1000&orderBy=name&fields=nextPageToken,files(id,name,mimeType,lastModifyingUser(displayName,emailAddress))&q=' + encodeURIComponent(\"'\" + $('Carpetas').first().json.files.find(f => f.name === '_Entrada').id + \"' in parents and trashed=false\") }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {}
+      },
+      "id": "e6b2a1d4-5e41-4afc-b605-d86ddda75111",
+      "name": "Archivos en _Entrada",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -448,
+        208
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lee los archivos de _Entrada, interpreta cada nombre contra la pestaña \"tipos\"\n// y decide qué hacer con cada uno. No escribe nada: arma las filas y los movimientos.\nconst cfg = $('Config').first().json;\nconst carpetas = $('Carpetas').first().json.files || [];\nconst rangos = $('Leer planilla').first().json.valueRanges || [];\nconst listado = $('Archivos en _Entrada').first().json;\nconst entrada = listado.files || [];\n\nconst tabla = (vr) => {\n  const v = (vr && vr.values) || [];\n  const h = (v[0] || []).map(x => String(x).trim());\n  return v.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, String(r[i] ?? '').trim()])));\n};\nconst tipos = tabla(rangos[0])\n  .filter(t => t.tipo && (t.activo || '').toUpperCase() === 'SI')\n  .sort((a, b) => b.tipo.length - a.tipo.length); // el más largo primero: NOMINA_PERSONAL antes que NOMINA\nconst catalogo = tabla(rangos[1]);\nconst sinCatalogar = tabla(rangos[2]);\nconst personas = tabla(rangos[3]).filter(x => /^\\d{11}$/.test(x.cuil) && x.nombre);\n\n// Apellido → CUIL contra la pestaña \"personas\" (sale de la nómina del F931 en Excel). Primero la\n// nómina del mismo período; si ese mes todavía no tiene nómina, cualquier período cargado.\n// Si la nómina de ese mes viene en esta misma tanda, se espera a la próxima corrida sin avisar.\nconst norm = s => String(s).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase()\n  .replace(/[^A-Z0-9]+/g, ' ').trim();\nconst nominasEnEstaTanda = new Set(entrada\n  .map(f => /^(\\d{4}-\\d{2})_NOMINA_DATOS(?:_R\\d+)?\\.[^.]+$/.exec(f.name)).filter(Boolean).map(m => m[1]));\nfunction porApellido(periodo, texto) {\n  const buscado = norm(texto.replace(/-/g, ' '));\n  const delMes = personas.filter(x => x.periodo === periodo);\n  if (!delMes.length && nominasEnEstaTanda.has(periodo)) return { esperar: true };\n  const base = delMes.length ? delMes : personas;\n  if (!base.length) return { error: `No hay ninguna nómina cargada para buscar a ${texto}: cargá primero ${periodo}_NOMINA_DATOS (el Excel de ARCA), o poné el CUIL.` };\n  const porCuil = new Map();\n  // ARCA escribe \"NOMBRE APELLIDO\" (no siempre en el mismo orden): cada palabra buscada tiene que\n  // estar como palabra entera en el nombre, en cualquier posición. SAN-MARTIN, PEREZ-JUAN.\n  const palabras = buscado.split(' ').filter(Boolean);\n  base.filter(x => { const n = ' ' + norm(x.nombre) + ' '; return palabras.every(p => n.includes(' ' + p + ' ')); })\n    .forEach(x => porCuil.set(x.cuil, x));\n  const hits = [...porCuil.values()];\n  const donde = delMes.length ? `la nómina de ${periodo}` : 'las nóminas cargadas';\n  if (!hits.length) return { error: `No encontré a ${texto} en ${donde}. Revisá cómo está escrito ahí, o poné el CUIL.` };\n  if (hits.length > 1) return { error: `Hay ${hits.length} empleados con ${texto} en ${donde} (${hits.map(h => h.nombre).join(', ')}): agregá el nombre con un guion, p. ej. ${texto}-JUAN.` };\n  return { cuil: hits[0].cuil };\n}\n\nconst idCarpeta = Object.fromEntries(carpetas.map(c => [c.name, c.id]));\nconst idEntrada = idCarpeta['_Entrada'];\nif (!idEntrada) throw new Error('No existe la carpeta _Entrada dentro de la carpeta raíz');\n\nconst idsEnCatalogo = new Set(catalogo.map(r => r.drive_file_id));\nconst nombresEnCatalogo = new Set(catalogo.map(r => r.nombre_archivo));\nconst yaAvisados = new Set(\n  // Con el motivo: si el motivo cambia (p. ej. se corrigió una regla), se vuelve a avisar.\n  sinCatalogar.filter(r => (r.resuelto || '').toUpperCase() !== 'SI').map(r => r.drive_file_id + '|' + r.nombre_archivo + '|' + r.motivo)\n);\nconst ahora = new Date().toLocaleString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });\n\nconst fechaValida = (a, m, d) => {\n  const f = new Date(Date.UTC(a, m - 1, d));\n  return f.getUTCFullYear() === a && f.getUTCMonth() === m - 1 && f.getUTCDate() === d;\n};\n\nfunction interpretar(nombre) {\n  const punto = nombre.lastIndexOf('.');\n  const base = punto > 0 ? nombre.slice(0, punto) : nombre;\n  const m = base.match(/^(\\d{4})-(\\d{2})(?:-(\\d{2}))?_(.+)$/);\n  if (!m) return { error: 'No empieza con la fecha (AAAA-MM_ o AAAA-MM-DD_).' };\n  const [, a, me, d, resto] = m;\n  if (+me < 1 || +me > 12) return { error: `El mes ${me} no existe.` };\n  if (d && !fechaValida(+a, +me, +d)) return { error: `La fecha ${a}-${me}-${d} no existe.` };\n\n  const t = tipos.find(t => resto === t.tipo || resto.startsWith(t.tipo + '_'));\n  if (!t) return { error: 'El tipo no está en la lista de tipos.' };\n  let partes = resto === t.tipo ? [] : resto.slice(t.tipo.length + 1).split('_');\n\n  let rectificativa = '';\n  if (partes.length && /^R\\d+$/.test(partes[partes.length - 1])) rectificativa = partes.pop().slice(1);\n\n  if (t.fecha_en_nombre === 'mes' && d) return { error: `${t.tipo} es mensual: va con AAAA-MM, sin día.` };\n  if (t.fecha_en_nombre === 'dia' && !d) return { error: `${t.tipo} va con la fecha completa: AAAA-MM-DD.` };\n\n  let cuil = '', contrato = '', descripcion = '';\n  if (t.tipo === 'OTRO') {\n    descripcion = partes.join('_');\n    partes = [];\n    if (!descripcion) return { error: 'OTRO lleva una descripción al final.' };\n  } else if (t.extra === 'cuil') {\n    // Recibos: CUIL (11 números) o el APELLIDO, como figura en la nómina del F931. Con apellidos\n    // compuestos o repetidos, palabras separadas por guiones: SAN-MARTIN, PEREZ-JUAN.\n    if (!partes.length || !partes[0]) return { error: 'Falta el apellido del empleado (o su CUIL).' };\n    if (partes.length > 1) return { error: `Las palabras del apellido van con guion, no con guion bajo: ${partes.join('-')}.` };\n    const quien = partes.pop();\n    if (/^\\d{11}$/.test(quien)) cuil = quien;\n    else {\n      const r = porApellido(`${a}-${me}`, quien);\n      if (r.esperar) return { esperar: true };\n      if (r.error) return { error: r.error };\n      cuil = r.cuil;\n    }\n  } else if (t.extra === 'contrato') {\n    if (partes.length !== 1 || !/^\\d+$/.test(partes[0])) return { error: 'Falta el número de contrato.' };\n    contrato = partes.pop();\n  }\n  if (partes.length) return { error: `Sobra \"${partes.join('_')}\" después del tipo.` };\n  if (!idCarpeta[t.carpeta]) return { error: `No existe la carpeta \"${t.carpeta}\".` };\n\n  return {\n    tipo: t.tipo, periodo: `${a}-${me}`, fecha: d ? `${a}-${me}-${d}` : '',\n    cuil, contrato, rectificativa, descripcion, destino: idCarpeta[t.carpeta], carpeta: t.carpeta,\n  };\n}\n\nconst filasCatalogo = [], filasSinCatalogar = [], movimientos = [], rechazados = [], catalogados = [];\nconst nombresDeEstaCorrida = new Set();\n\nfor (const f of entrada) {\n  if (f.mimeType === 'application/vnd.google-apps.folder') continue;\n\n  // Ya está en el catálogo (una corrida anterior no llegó a moverlo): sólo moverlo.\n  if (idsEnCatalogo.has(f.id)) {\n    const fila = catalogo.find(r => r.drive_file_id === f.id);\n    const t = tipos.find(t => t.tipo === fila.tipo);\n    if (t && idCarpeta[t.carpeta]) movimientos.push({ id: f.id, nombre: f.name, destino: idCarpeta[t.carpeta], origen: idEntrada });\n    continue;\n  }\n\n  let r = interpretar(f.name);\n  if (r.esperar) continue; // su nómina se carga en esta corrida: se cataloga en la próxima\n  if (!r.error && (nombresEnCatalogo.has(f.name) || nombresDeEstaCorrida.has(f.name))) {\n    r = { error: 'Ya hay un archivo con ese nombre. Si es una corrección, agregale _R1 (o el número que siga).' };\n  }\n\n  if (r.error) {\n    if (yaAvisados.has(f.id + '|' + f.name + '|' + r.error)) continue; // ya se avisó esto mismo; se reintenta en cada corrida\n    filasSinCatalogar.push([ahora, f.name, f.id, r.error, 'NO']);\n    rechazados.push({ nombre: f.name, motivo: r.error });\n    continue;\n  }\n\n  nombresDeEstaCorrida.add(f.name);\n  const usuario = f.lastModifyingUser || {};\n  filasCatalogo.push([\n    r.tipo, r.periodo, r.fecha, r.cuil, r.contrato, r.rectificativa, r.descripcion,\n    f.name, f.id, 'SI', usuario.emailAddress || usuario.displayName || '', ahora,\n  ]);\n  movimientos.push({ id: f.id, nombre: f.name, destino: r.destino, origen: idEntrada });\n  catalogados.push(r.carpeta);\n}\n\n// Aviso por Telegram sólo si pasó algo nuevo.\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet aviso = '';\nif (filasCatalogo.length || rechazados.length) {\n  const lineas = [`<b>Catalogador</b>`];\n  if (filasCatalogo.length) {\n    const porCarpeta = {};\n    catalogados.forEach(c => (porCarpeta[c] = (porCarpeta[c] || 0) + 1));\n    lineas.push(`Catalogados: ${filasCatalogo.length} (` + Object.entries(porCarpeta).map(([c, n]) => `${esc(c)} ${n}`).join(', ') + ')');\n  }\n  if (rechazados.length) {\n    lineas.push(`\\nNo se pudieron catalogar ${rechazados.length} y quedaron en _Entrada:`);\n    rechazados.slice(0, 25).forEach(x => lineas.push(`• <code>${esc(x.nombre)}</code>: ${esc(x.motivo)}`));\n    if (rechazados.length > 25) lineas.push(`… y ${rechazados.length - 25} más (ver la pestaña sin_catalogar).`);\n  }\n  if (listado.nextPageToken) lineas.push('\\nHay más de 1000 archivos en _Entrada: el resto se procesa en la próxima corrida.');\n  aviso = lineas.join('\\n');\n}\n\nreturn [{ json: { filasCatalogo, filasSinCatalogar, movimientos, aviso, avisarA: cfg.avisarA } }];\n"
+      },
+      "id": "ebaa27ba-ab1f-4e36-b554-04964ab48716",
+      "name": "Interpretar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Interpretar').first().json.filasCatalogo;\nreturn v.length ? [{ json: { values: v } }] : [];"
+      },
+      "id": "b26e7ca7-d39c-48a5-b4a4-c67ad6107eac",
+      "name": "Filas nuevas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Config').first().json.planilla + '/values/catalogo%21A%3AL:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: $json.values }) }}",
+        "options": {}
+      },
+      "id": "8cfed114-dcdb-49ee-bc24-3fbf85e042de",
+      "name": "Agregar al catálogo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Interpretar').first().json.movimientos.map(m => ({ json: m }));"
+      },
+      "id": "6b5d7835-05b1-4dab-86c7-51be4f45177e",
+      "name": "Movimientos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $json.id + '?addParents=' + $json.destino + '&removeParents=' + $json.origen + '&fields=id' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {}
+      },
+      "id": "84217b74-5ddb-4c51-8d1c-2f9c66dece1b",
+      "name": "Mover a su carpeta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        208
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Interpretar').first().json.filasSinCatalogar;\nreturn v.length ? [{ json: { values: v } }] : [];"
+      },
+      "id": "c76542b4-3d06-4691-b12e-93261f670a50",
+      "name": "Filas sin catalogar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Config').first().json.planilla + '/values/sin_catalogar%21A%3AE:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: $json.values }) }}",
+        "options": {}
+      },
+      "id": "d03dd082-4c24-4607-bc31-72bb1a92d829",
+      "name": "Registrar sin catalogar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        400
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $('Interpretar').first().json;\nreturn j.aviso ? [{ json: { texto: j.aviso, chatId: j.avisarA } }] : [];"
+      },
+      "id": "57a545b0-aca5-4dd0-a857-ee016179fd9b",
+      "name": "Hay aviso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "1151f109-779e-495a-9183-4b3657af1cae",
+      "name": "Avisar por Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        608
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Cliente - Telegram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Interpretar').first().json.filasCatalogo\n  .filter(f => f[0] === 'NOMINA_DATOS')\n  .map(f => ({ json: { periodo: f[1], id: f[8], nombre: f[7] } }));"
+      },
+      "id": "86c3cf7d-b5be-4a5c-8d72-abc28b9ae5e3",
+      "name": "Nóminas a leer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $json.id + '?alt=media' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "0337e04a-28ea-4f53-8406-6f98f3a822fe",
+      "name": "Bajar nómina",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        800
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "id": "771b5ed6-f3a5-48f7-b822-f3a74121e0d6",
+      "name": "Leer nómina",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        820
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Del Excel de la nómina del F931 (NOMINA_DATOS) saca nombre y CUIL de cada empleado,\n// para que el bot pueda buscar recibos por nombre. Sólo eso: las remuneraciones no se copian.\n// Llega por dos caminos:\n// - \".xls\" como lo baja ARCA: es una página HTML con varias tablas; \"Leer nómina\" la lee como\n//   texto (un ítem por archivo) y acá se recorren las filas <tr>.\n// - \".xlsx\" (Google Sheets ofrece convertirlo al abrirlo): \"Leer nómina xlsx\" da un ítem por fila.\n// No depende de los encabezados: el CUIL es la celda de 11 dígitos y el nombre (\"APELLIDO NOMBRE\",\n// todo junto como sale de ARCA), la primera celda con letras que viene después.\nconst nominas = $('Nóminas a leer').all();\nconst ENT = { aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', uuml: 'ü', Uuml: 'Ü', amp: '&', nbsp: ' ', quot: '\"', apos: \"'\", lt: '<', gt: '>' };\nconst limpiar = s => String(s ?? '').replace(/<[^>]*>/g, ' ')\n  .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(+n))\n  .replace(/&([a-zA-Z]+);/g, (m, n) => ENT[n] ?? m)\n  .replace(/\\s+/g, ' ').trim();\nconst valores = x => Array.isArray(x) ? x.flatMap(valores)\n  : (x && typeof x === 'object') ? Object.values(x).flatMap(valores) : [x];\n\n// Filas de celdas por nómina de origen.\nconst filasPorNomina = new Map();\n$input.all().forEach((it, k) => {\n  const idx = (it.pairedItem && it.pairedItem.item) ?? k;\n  const origen = nominas[idx] || nominas[0];\n  if (!filasPorNomina.has(origen)) filasPorNomina.set(origen, []);\n  const lista = filasPorNomina.get(origen);\n  if (typeof it.json.data === 'string' && /<tr/i.test(it.json.data)) {\n    for (const tr of it.json.data.match(/<tr[\\s\\S]*?<\\/tr>/gi) || []) {\n      lista.push((tr.match(/<t[dh][^>]*>[\\s\\S]*?<\\/t[dh]>/gi) || []).map(limpiar));\n    }\n  } else {\n    lista.push(valores(it.json).map(limpiar));\n  }\n});\n\nconst filas = [];\nconst vistos = new Set();\nconst vacias = [];\nfor (const [origen, lista] of filasPorNomina) {\n  let n = 0;\n  for (const celdas of lista) {\n    const i = celdas.findIndex(v => /^[\\d\\-\\s.]+$/.test(v) && v.replace(/\\D/g, '').length === 11);\n    if (i < 0) continue;\n    const nombre = celdas.slice(i + 1).find(v => /[A-Za-zÁÉÍÓÚÑáéíóúñ]{2,}/.test(v));\n    if (!nombre) continue;\n    const cuil = celdas[i].replace(/\\D/g, '');\n    const clave = origen.json.periodo + '|' + cuil;\n    if (vistos.has(clave)) continue;\n    vistos.add(clave);\n    filas.push([origen.json.periodo, cuil, nombre, origen.json.id]);\n    n++;\n  }\n  if (!n) vacias.push(origen.json.nombre);\n}\n// Si una nómina no trae empleados, que falle a la vista (y avise el Error Workflow en producción)\n// en lugar de dejar la pestaña personas vacía sin que nadie se entere.\nif (vacias.length) throw new Error('No encontré empleados en: ' + vacias.join(', ') + '. ¿Es la nómina del F931 bajada de ARCA en Excel (.xls o .xlsx, no hoja de Google)?');\nreturn [{ json: { values: filas } }];\n"
+      },
+      "id": "6da75cf6-caf3-45fc-8656-f3a10d6009f3",
+      "name": "Personas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Config').first().json.planilla + '/values/personas%21A%3AD:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: $json.values }) }}",
+        "options": {}
+      },
+      "id": "7c91cf3d-9b16-4e5f-ae5e-bd1ea1457c4c",
+      "name": "Agregar a personas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        700
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Cliente - Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "06a649eb-4bc4-443d-a31b-72982f09decd",
+              "leftValue": "={{ String($('Nóminas a leer').item.json.nombre).toLowerCase().split('.').pop() }}",
+              "rightValue": "xlsx",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "¿Es .xlsx?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        700
+      ],
+      "id": "3a3c05f9-c648-44e6-96d2-54d94d1f5ba2"
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "data",
+        "options": {
+          "headerRow": false,
+          "readAsString": true
+        }
+      },
+      "name": "Leer nómina xlsx",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        580
+      ],
+      "id": "cd047e49-768b-404c-98ba-0ac896b8c1e9"
+    }
+  ],
+  "connections": {
+    "Cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Correr a mano": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Carpetas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas": {
+      "main": [
+        [
+          {
+            "node": "Leer planilla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer planilla": {
+      "main": [
+        [
+          {
+            "node": "Archivos en _Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archivos en _Entrada": {
+      "main": [
+        [
+          {
+            "node": "Interpretar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpretar": {
+      "main": [
+        [
+          {
+            "node": "Filas nuevas",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Movimientos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Filas sin catalogar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Hay aviso",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Nóminas a leer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filas nuevas": {
+      "main": [
+        [
+          {
+            "node": "Agregar al catálogo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Movimientos": {
+      "main": [
+        [
+          {
+            "node": "Mover a su carpeta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filas sin catalogar": {
+      "main": [
+        [
+          {
+            "node": "Registrar sin catalogar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay aviso": {
+      "main": [
+        [
+          {
+            "node": "Avisar por Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nóminas a leer": {
+      "main": [
+        [
+          {
+            "node": "Bajar nómina",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bajar nómina": {
+      "main": [
+        [
+          {
+            "node": "¿Es .xlsx?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer nómina": {
+      "main": [
+        [
+          {
+            "node": "Personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Personas": {
+      "main": [
+        [
+          {
+            "node": "Agregar a personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es .xlsx?": {
+      "main": [
+        [
+          {
+            "node": "Leer nómina xlsx",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leer nómina",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer nómina xlsx": {
+      "main": [
+        [
+          {
+            "node": "Personas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {},
+  "tags": []
+}

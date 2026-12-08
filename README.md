@@ -8,9 +8,10 @@ Proyecto real, en producción, para una empresa de servicios de la cuenca neuqui
 Construido con **n8n**, documentado como se construyó: qué se decidió, por qué, y qué se
 rompió en el camino.
 
-> **Estado:** fase 0 terminada (infraestructura, backups cifrados con restauración probada,
-> alertas). Fase 1 en curso: el bot entrega documentos por Telegram en producción, con un
-> modelo de IA de respaldo en otro proveedor. El canal de WhatsApp funciona en desarrollo.
+> **Estado (diciembre 2026):** en producción por **WhatsApp y Telegram**, con número propio.
+> Entrega F.931, constancias de ARCA, recibos de sueldo (pedidos por el apellido del empleado),
+> balances y el resto del catálogo; probado de punta a punta en producción. Infraestructura con
+> backups cifrados (restauración probada) y alertas de falla.
 
 ---
 
@@ -32,6 +33,7 @@ todos los meses, y es fácil mandar el F.931 de mayo cuando pedían el de junio.
 Un bot de WhatsApp y Telegram al que se le pide en lenguaje natural:
 
 - *"Mandame el 931 de junio"* → recibe el PDF exacto.
+- *"El recibo de Pérez de octubre"* → el recibo de ese empleado, sin que nadie sepa su CUIL.
 - *"Armame el legajo de septiembre"* → recibe un ZIP con lo que hay, y la lista de lo que falta.
 - *"¿Qué falta de octubre?"* → la lista de pendientes, con quién tiene que resolver cada uno.
 
@@ -42,7 +44,8 @@ investigando la vía oficial. Lo que **no** se va a hacer es guardar la clave fi
 empresa en un servidor para simular a una persona navegando el portal.
 
 Mientras tanto, la carga es mínima: la contadora descarga, renombra con una convención
-(`2026-06_F931_DDJJ.pdf`) y lo suelta en una carpeta. El catálogo se arma solo.
+(`2026-06_F931_DDJJ.pdf`, `2026-10_RECIBO_PEREZ.pdf`) y lo suelta en una carpeta. Cada 5 minutos
+un catalogador revisa la carpeta, arma el catálogo solo y avisa qué no entendió y por qué.
 
 ## Arquitectura
 
@@ -93,6 +96,8 @@ Las más importantes; el detalle y las alternativas descartadas están en
 | **Lista blanca por `user_id` numérico de Telegram** | Un bot de Telegram es público. El `@username` se puede cambiar; el ID no. |
 | **Permisos por tercero, con invitaciones de un solo uso** | Una operadora tiene derecho a ver el F.931 de su contratista; otro proveedor no. Una clave compartida se reenvía y no se sabe quién la usó. |
 | **Canal separado del núcleo** | Cada canal sólo normaliza el mensaje. Sumar WhatsApp no tocó la lógica. |
+| **Recibos por apellido, resueltos en código** | La contadora no va a escribir un CUIL en cada archivo. El catalogador cruza el apellido con la nómina del mes (que lee en código) y guarda el CUIL; ningún modelo ve la nómina. |
+| **Cada mensaje de WhatsApp se verifica con la firma de Meta** | El webhook es público. Sin verificar `X-Hub-Signature-256`, cualquiera que conozca la URL podría hacerse pasar por un usuario autorizado. |
 | **Una llamada al modelo, con respaldo en otro proveedor** | El modelo devuelve un JSON de esquema fijo y el código hace el resto. Si Gemini está saturado, responde Groq: una caída tiene que coincidir en los dos. |
 | **WhatsApp primero en la experiencia del cliente** | En Argentina se usa WhatsApp; Telegram genera desconfianza. La fricción pesa más que cualquier funcionalidad. |
 | **Cero puertos abiertos para n8n** | Cloudflare Tunnel sale desde el servidor. Desde internet no hay forma de llegar a n8n salvo por Cloudflare. |
@@ -103,8 +108,10 @@ Las más importantes; el detalle y las alternativas descartadas están en
 1. **Servidor**: acceso sólo por SSH con clave; `root` y contraseñas deshabilitados; firewall
    con un único puerto abierto (22); actualizaciones de seguridad automáticas.
 2. **n8n**: escucha sólo dentro del servidor (`127.0.0.1`). El editor está detrás de
-   Cloudflare Access (código de un solo uso por mail). Sólo `/webhook/*` queda público, y cada
-   webhook de Telegram lleva un token secreto.
+   Cloudflare Access (código de un solo uso por mail). Sólo `/webhook/*` queda público: cada
+   webhook de Telegram lleva un token secreto y cada mensaje de WhatsApp se verifica con la firma
+   HMAC de Meta. El número de WhatsApp tiene PIN de verificación en dos pasos, para que nadie lo
+   registre en otro lado con un SMS (chip perdido o línea reasignada).
 3. **Bot**: lista blanca por `user_id`, sin grupos, niveles de acceso por tipo de documento y
    registro de cada pedido con `trace_id`.
 4. **Datos**: el modelo de IA sólo ve el texto del pedido. Nada con datos personales se indexa
@@ -133,14 +140,18 @@ arreglo. Algunos ejemplos:
 - **WhatsApp no respondía, por tres razones distintas.** La app de Meta sin publicar no
   entrega mensajes; el token no tenía acceso a la "cuenta de mensajes"; y con el número de
   prueba, Meta sólo acepta responder a un celular argentino en el formato viejo, con el 15.
+- **En producción, el "Probar" de Meta llegaba y los mensajes reales no.** Faltaba un paso que
+  no está en ningún panel: suscribir la cuenta de WhatsApp Business a la app, por la API.
+- **El recibo de "Pérez" no se encontraba.** La nómina de ARCA escribe "NOMBRE APELLIDO", no
+  "APELLIDO, NOMBRE": ahora cada palabra se compara entera, en cualquier posición.
 
 ## Fases
 
 | Fase | Qué | Estado |
 |---|---|---|
 | 0 | Infraestructura de producción, bot conectado, backups y alertas | ✅ |
-| 1 | MVP: catálogo automático desde el Drive, entrega por tipo y período, legajo como ZIP | ⏳ en producción, en pruebas |
-| — | Canal de WhatsApp (antes fase 8) | ⏳ funcionando en desarrollo |
+| 1 | MVP: catálogo automático desde el Drive, entrega por tipo y período, recibos por apellido, legajo como ZIP | ✅ en producción |
+| — | Canal de WhatsApp (antes fase 8), con número propio | ✅ en producción |
 | 2 | Carga de documentos mandándolos al bot | |
 | 3 | Estado del legajo y recordatorios mensuales | |
 | 5 | Acceso de terceros (operadoras) con permisos por documento | |
@@ -155,7 +166,8 @@ arreglo. Algunos ejemplos:
 | Red y acceso | Cloudflare Tunnel + Access + DNS | USD 0 |
 | Backups | Cloudflare R2 (UE), cifrado con age | USD 0 (dentro del plan gratuito) |
 | Modelos de IA | Gemini Flash Lite (principal) + Groq `gpt-oss-120b` (respaldo), en el MVP | USD 0 (tiers gratuitos) |
-| Canales | Telegram Bot API · WhatsApp Cloud API (las respuestas dentro de las 24 h no se cobran) | USD 0 |
+| Canales | Telegram Bot API · WhatsApp Cloud API (las respuestas a mensajes del usuario no se cobran) | USD 0 |
+| Línea de WhatsApp | Chip prepago usado sólo para verificar el número; nunca se instala la app | recarga mínima cada tanto |
 
 ## Usar la infraestructura
 
@@ -173,7 +185,16 @@ cliente (los IDs están reemplazados por marcadores como `<ID_PLANILLA>`):
   si Gemini falla), resuelve el pedido contra el catálogo en código (búsqueda exacta, última
   rectificativa, legajo de 16 ítems con las alternativas que acepta la operadora), registra el
   acceso y baja los archivos del Drive, en ZIP si son muchos.
-- `canal-whatsapp.json`: webhook de Meta, formato de WhatsApp, subida de PDFs a la Graph API.
+- `canal-whatsapp.json`: webhook de Meta con verificación de firma, formato de WhatsApp, subida
+  de PDFs a la Graph API.
+- `canal-telegram.json`: el mismo contrato con el núcleo, para Telegram.
+- `catalogador.json`: cada 5 minutos lee la carpeta del Drive, interpreta los nombres de archivo,
+  lee la nómina en Excel (`.xls` de ARCA o `.xlsx`) para resolver apellidos, y avisa lo que no
+  pudo catalogar.
+
+La carpeta [`scripts/whatsapp/`](scripts/whatsapp/) tiene lo que el panel de Meta no deja hacer:
+suscribir la cuenta a la app, poner el PIN de dos pasos, consultar el estado del nombre visible y
+probar la firma del webhook sin Meta. Todos piden el token por teclado y no lo guardan.
 
 Los secretos nunca van en el repo: cada archivo `.env.example` dice qué completar.
 

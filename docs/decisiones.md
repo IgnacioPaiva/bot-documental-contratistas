@@ -153,3 +153,45 @@ Cada decisión con lo que se descartó y por qué. Se agregan a medida que avanz
 - **Mínimo privilegio:** la app de desarrollo tiene acceso sólo a la cuenta de prueba (no a
   "todas las actuales y futuras"), y el token permanente es de un usuario del sistema con los
   dos permisos de WhatsApp y nada más.
+
+### Número propio con un chip prepago, sin la app instalada
+
+- **Decisión:** la línea de producción es un chip prepago que sólo se usa para recibir el código
+  de verificación de Meta. Nunca se instala WhatsApp en ese número: va directo a la Cloud API.
+- **Por qué:** un número que ya usa WhatsApp no puede estar a la vez en la Cloud API; un chip
+  aparte deja el número del bot separado de las personas.
+- **Cuidados:** PIN de verificación en dos pasos puesto por la API (el panel nuevo no muestra la
+  opción) y uso o recarga periódica, para que la compañía no dé de baja la línea y la reasigne.
+  Sin el PIN, quien tenga ese número podría registrarlo en otro lado.
+- **Límite de Meta:** sin verificar el negocio, una cuenta admite dos números.
+
+### La firma de Meta se verifica en el workflow
+
+- **Decisión:** el canal calcula el HMAC-SHA256 del cuerpo con la clave secreta de la app y lo
+  compara con `X-Hub-Signature-256` antes de procesar nada. Si no coincide, la ejecución falla y
+  llega la alerta.
+- **Por qué:** el webhook tiene que ser público para que Meta llegue. El token de verificación
+  sólo sirve cuando Meta registra el webhook; lo que prueba que un mensaje viene de Meta es la
+  firma.
+- **Cómo se probó:** con un script que manda tres pedidos al n8n local (bien firmado, firma
+  falsa, sin firma) usando un aviso de estado que el canal descarta, así la prueba no le escribe
+  a nadie.
+
+### Recibos por apellido, resueltos contra la nómina
+
+- **Decisión:** el recibo se nombra `AAAA-MM_RECIBO_APELLIDO.pdf`. El catalogador lee la nómina
+  del mes (el Excel que exporta ARCA), encuentra al empleado y guarda su CUIL en el catálogo. El
+  núcleo sigue buscando por CUIL: no cambió.
+- **Descartado:** pedirle a la contadora el CUIL en cada archivo (no lo va a hacer); que el
+  modelo lea la nómina para resolver nombres (datos personales de empleados en un proveedor de
+  IA).
+- **Por qué:** la carga tiene que ser lo más parecida posible a lo que la contadora ya hace. La
+  nómina se guarda en el catálogo **sin remuneraciones**: sólo período, CUIL y nombre.
+
+### Un mensaje útil para quien no está autorizado
+
+- **Decisión:** a quien escribe sin estar en la lista blanca, el bot le pide su nombre y su
+  organización, y le muestra el dato con el que se lo da de alta (su número de WhatsApp o su ID
+  de Telegram). Al administrador le llega el aviso.
+- **Por qué:** el que escribe sin acceso casi siempre es alguien que debería tenerlo. Darlo de
+  alta pasa a ser copiar un número en la planilla.

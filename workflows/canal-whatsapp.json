@@ -1,22 +1,20 @@
 {
-  "name": "Bot - Canal WhatsApp",
+  "name": "Cliente - Canal WhatsApp",
   "nodes": [
     {
       "parameters": {
-        "httpMethod": "GET",
-        "path": "cliente-whatsapp",
+        "path": "bot-whatsapp",
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "e15e9982-ccf8-4518-93c8-08697c671f6d",
+      "id": "1951c1d1-c5e0-4247-9b07-a6e69c2a31d0",
       "name": "Verificación de Meta",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
         0,
-        -260
-      ],
-      "webhookId": "f0fb675d-cee3-4cc1-a6bf-83bf36b0c9ad"
+        0
+      ]
     },
     {
       "parameters": {
@@ -24,45 +22,44 @@
         "responseBody": "={{ $json.query['hub.challenge'] }}",
         "options": {}
       },
-      "id": "0d268693-6be7-4756-bb82-e947a11fd176",
+      "id": "0c7ded3e-9941-4b79-b96c-30ade20a2af3",
       "name": "Devolver challenge",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        220,
-        -260
-      ],
-      "webhookId": null
+        224,
+        0
+      ]
     },
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "cliente-whatsapp",
-        "options": {}
+        "path": "bot-whatsapp",
+        "options": {
+          "rawBody": true
+        }
       },
-      "id": "60779116-3778-42b6-9943-f7c7a6c921c1",
+      "id": "2c683cf1-d1d8-491c-97af-d12c4a1bf07b",
       "name": "WhatsApp",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
         0,
-        200
-      ],
-      "webhookId": "bb8284cb-8b8a-4c55-924f-06e07a41b1e2"
+        464
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Convierte el webhook de WhatsApp (Cloud API de Meta) al contrato del núcleo. El núcleo no sabe de qué canal viene.\n// Meta también manda avisos de estado (enviado, entregado, leído): ésos no traen \"messages\" y se ignoran.\nconst PHONE_NUMBER_ID = '<PHONE_NUMBER_ID>'; // número de prueba de Meta (app de desarrollo)\nconst GRAPH = 'v25.0';                       // versión de la Graph API\nconst CHAT_ADMIN = '<TELEGRAM_CHAT_ID_ADMIN>';             // Telegram del administrador: avisos de \"pedido sin acceso\"\nconst MODO_PRUEBA = true;                    // número de prueba de Meta (ver paraResponder). En producción: false\n\n// Argentina: WhatsApp manda los celulares como 549 + área + número. Con el número de prueba de Meta,\n// la respuesta sólo se acepta en el formato viejo, 54 + área + 15 + número (con 549 o 54 da 131030,\n// \"Recipient phone number not in allowed list\"). Con una línea real se responde al número tal como llega.\n// Áreas de 2 y 3 dígitos; el resto son de 4 (la numeración argentina no tiene prefijos ambiguos).\nconst AREAS_CORTAS = ['11', '220', '221', '223', '230', '236', '237', '249', '260', '261', '263', '264', '266', '280',\n  '291', '294', '297', '298', '299', '336', '341', '342', '343', '345', '348', '351', '353', '358', '362', '364', '370',\n  '376', '379', '380', '381', '383', '385', '387', '388'];\nconst paraResponder = (waId) => {\n  const ar = /^549(\\d{10})$/.exec(waId);\n  if (!MODO_PRUEBA || !ar) return waId;\n  const n = ar[1];\n  const area = AREAS_CORTAS.find(a => n.startsWith(a)) || n.slice(0, 4);\n  return '54' + area + '15' + n.slice(area.length);\n};\n\nconst b = $input.first().json.body || {};\nconst v = (((b.entry || [])[0] || {}).changes || [])[0]?.value || {};\nconst m = (v.messages || [])[0];\nif (!m || (v.metadata || {}).phone_number_id !== PHONE_NUMBER_ID) return [];\n\nconst contacto = (v.contacts || []).find(c => c.wa_id === m.from) || (v.contacts || [])[0] || {};\nlet texto = m.type === 'text' ? String((m.text || {}).body || '').trim() : '';\nconst hoy = new Date().toLocaleString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 10).replace(/-/g, '');\n\nreturn [{ json: {\n  trace_id: `trc_${hoy}_wa${String(m.id || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(-12)}`,\n  canal: 'whatsapp',\n  user_id: String(contacto.wa_id || m.from || ''),\n  nombre: ((contacto.profile || {}).name || '').slice(0, 100),\n  texto: texto.slice(0, 1000),\n  archivo: null,\n  // Para el canal, no para el núcleo:\n  to: paraResponder(String(m.from || '')),\n  message_id: m.id || '',\n  phone_number_id: PHONE_NUMBER_ID,\n  graph: GRAPH,\n  chat_admin: CHAT_ADMIN,\n  es_texto: !!texto,\n} }];"
+        "jsCode": "// Convierte el webhook de WhatsApp (Cloud API de Meta) al contrato del núcleo. El núcleo no sabe de qué canal viene.\n// Meta también manda avisos de estado (enviado, entregado, leído): ésos no traen \"messages\" y se ignoran.\nconst PHONE_NUMBER_ID = '<PHONE_NUMBER_ID>';\nconst GRAPH = 'v25.0';                       // versión de la Graph API\nconst CHAT_ADMIN = '<TELEGRAM_CHAT_ID_ADMIN>';             // Telegram del administrador: avisos de \"pedido sin acceso\"\nconst MODO_PRUEBA = false;                   // línea real: se responde al número tal como llega\n\n// Argentina: WhatsApp manda los celulares como 549 + área + número. Con el número de prueba de Meta,\n// la respuesta sólo se acepta en el formato viejo, 54 + área + 15 + número (con 549 o 54 da 131030,\n// \"Recipient phone number not in allowed list\"). Con una línea real se responde al número tal como llega.\n// Áreas de 2 y 3 dígitos; el resto son de 4 (la numeración argentina no tiene prefijos ambiguos).\nconst AREAS_CORTAS = ['11', '220', '221', '223', '230', '236', '237', '249', '260', '261', '263', '264', '266', '280',\n  '291', '294', '297', '298', '299', '336', '341', '342', '343', '345', '348', '351', '353', '358', '362', '364', '370',\n  '376', '379', '380', '381', '383', '385', '387', '388'];\nconst paraResponder = (waId) => {\n  const ar = /^549(\\d{10})$/.exec(waId);\n  if (!MODO_PRUEBA || !ar) return waId;\n  const n = ar[1];\n  const area = AREAS_CORTAS.find(a => n.startsWith(a)) || n.slice(0, 4);\n  return '54' + area + '15' + n.slice(area.length);\n};\n\nconst b = $('WhatsApp').first().json.body || {}; // por nombre: entre medio están Firmar y ¿Firma válida?\nconst v = (((b.entry || [])[0] || {}).changes || [])[0]?.value || {};\nconst m = (v.messages || [])[0];\nif (!m || (v.metadata || {}).phone_number_id !== PHONE_NUMBER_ID) return [];\n\nconst contacto = (v.contacts || []).find(c => c.wa_id === m.from) || (v.contacts || [])[0] || {};\nlet texto = m.type === 'text' ? String((m.text || {}).body || '').trim() : '';\nconst hoy = new Date().toLocaleString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).slice(0, 10).replace(/-/g, '');\n\nreturn [{ json: {\n  trace_id: `trc_${hoy}_wa${String(m.id || Date.now()).replace(/[^A-Za-z0-9]/g, '').slice(-12)}`,\n  canal: 'whatsapp',\n  user_id: String(contacto.wa_id || m.from || ''),\n  nombre: ((contacto.profile || {}).name || '').slice(0, 100),\n  texto: texto.slice(0, 1000),\n  archivo: null,\n  // Para el canal, no para el núcleo:\n  to: paraResponder(String(m.from || '')),\n  message_id: m.id || '',\n  phone_number_id: PHONE_NUMBER_ID,\n  graph: GRAPH,\n  chat_admin: CHAT_ADMIN,\n  es_texto: !!texto,\n} }];"
       },
-      "id": "d37a9a95-3368-47ad-935f-94feace55b61",
+      "id": "bb4763fa-699a-4efc-ba99-2bf20adf9d96",
       "name": "Normalizar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        220,
-        200
-      ],
-      "webhookId": null
+        672,
+        464
+      ]
     },
     {
       "parameters": {
@@ -89,15 +86,14 @@
         },
         "options": {}
       },
-      "id": "a3e63dc6-521c-4573-b60c-3390de4fc149",
+      "id": "34580ff0-5d47-4095-b9c9-74992a9e023e",
       "name": "¿Es texto?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        440,
-        200
-      ],
-      "webhookId": null
+        880,
+        464
+      ]
     },
     {
       "parameters": {
@@ -110,21 +106,20 @@
         "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'text', text: { body: 'Por ahora sólo leo mensajes de texto. Escribime qué documento necesitás, por ejemplo: _el F931 de octubre_.', preview_url: false } }) }}",
         "options": {}
       },
-      "id": "437f3aa3-ba51-4d27-aaa5-724bba6d5545",
+      "id": "7256c6c6-6f45-4119-b4d0-e40483d555bd",
       "name": "Sólo texto",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
-        420
+        1104,
+        688
       ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "",
-          "name": "Cliente - WhatsApp (dev)"
+          "name": "Cliente - WhatsApp"
         }
-      },
-      "webhookId": null
+      }
     },
     {
       "parameters": {
@@ -137,58 +132,55 @@
         "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: $('Normalizar').first().json.message_id, typing_indicator: { type: 'text' } }) }}",
         "options": {}
       },
-      "id": "271c052d-49b5-4f91-b7ad-5c9c285b3778",
+      "id": "0d17ca70-cfe4-4429-b274-c50ee22d1585",
       "name": "Escribiendo",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
-        -60
+        1104,
+        208
       ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "",
-          "name": "Cliente - WhatsApp (dev)"
+          "name": "Cliente - WhatsApp"
         }
       },
-      "onError": "continueRegularOutput",
-      "webhookId": null
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "workflowId": {
           "__rl": true,
           "value": "",
-          "mode": "list"
+          "mode": "id"
         },
         "options": {
           "waitForSubWorkflow": true
         }
       },
-      "id": "2f3880e0-e645-4838-91f9-df354bd9249e",
+      "id": "1e9e040f-8f89-45f2-af6e-1aa1530a63b9",
       "name": "Núcleo",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        660,
-        200
+        1104,
+        464
       ],
-      "onError": "continueErrorOutput",
-      "webhookId": null
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "jsCode": "// El núcleo escribe en HTML de Telegram; WhatsApp usa *negrita* y _cursiva_ y no entiende etiquetas.\nconst aWhatsApp = s => String(s || '')\n  .replace(/<a [^>]*href=\"([^\"]*)\"[^>]*>(.*?)<\\/a>/g, '$2 ($1)')\n  .replace(/<\\/?b>/g, '*').replace(/<\\/?i>/g, '_').replace(/<\\/?code>/g, '')\n  .replace(/<[^>]+>/g, '')\n  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&amp;/g, '&');\n// Se conserva el binario: los items de tipo \"archivo\" traen el PDF en binary.data.\nreturn $input.all().map(it => ({ json: { ...it.json, texto_wa: aWhatsApp(it.json.texto) }, ...(it.binary ? { binary: it.binary } : {}) }));"
       },
-      "id": "d8154aed-728c-41b0-99da-e642ca40e3a6",
+      "id": "52e53ae1-4933-40ff-a652-327c0d63c27a",
       "name": "Formato WhatsApp",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        880,
-        100
-      ],
-      "webhookId": null
+        1328,
+        368
+      ]
     },
     {
       "parameters": {
@@ -215,15 +207,14 @@
         },
         "options": {}
       },
-      "id": "89cbd9fc-12f4-487e-945e-909b03209d43",
+      "id": "4e44504e-a5d0-48c0-a30c-f6a473ad29bc",
       "name": "¿Archivo?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1100,
-        100
-      ],
-      "webhookId": null
+        1552,
+        368
+      ]
     },
     {
       "parameters": {
@@ -250,15 +241,14 @@
         },
         "options": {}
       },
-      "id": "5fb1b983-877d-4277-bb72-17867127873d",
+      "id": "4b276412-d41a-4e19-956f-0af19bb9c66a",
       "name": "¿Aviso?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1320,
-        0
-      ],
-      "webhookId": null
+        1760,
+        272
+      ]
     },
     {
       "parameters": {
@@ -269,15 +259,14 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "8b64627c-8d62-44ed-b0ff-fcce57373fae",
+      "id": "30ad0ca6-57de-4032-883d-b59be542bd7c",
       "name": "Avisar al administrador",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1540,
-        -200
+        1984,
+        64
       ],
-      "webhookId": null,
       "credentials": {
         "telegramApi": {
           "id": "",
@@ -296,21 +285,20 @@
         "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'text', text: { body: $json.texto_wa, preview_url: false } }) }}",
         "options": {}
       },
-      "id": "68d8ecea-7246-46ab-a7ad-19d5826cca29",
+      "id": "f3d2da98-a55b-4e03-a4d9-bc9883ab77de",
       "name": "Mandar texto",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1540,
-        0
+        1984,
+        272
       ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "",
-          "name": "Cliente - WhatsApp (dev)"
+          "name": "Cliente - WhatsApp"
         }
-      },
-      "webhookId": null
+      }
     },
     {
       "parameters": {
@@ -339,21 +327,20 @@
         },
         "options": {}
       },
-      "id": "84798fa0-47d8-42a8-9f64-14abf03fb075",
+      "id": "1484b187-128d-469e-aca8-66ea221fca56",
       "name": "Subir archivo",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1320,
-        260
+        1760,
+        528
       ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "",
-          "name": "Cliente - WhatsApp (dev)"
+          "name": "Cliente - WhatsApp"
         }
-      },
-      "webhookId": null
+      }
     },
     {
       "parameters": {
@@ -366,21 +353,20 @@
         "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'document', document: { id: $json.id, filename: $('¿Archivo?').item.json.nombre } }) }}",
         "options": {}
       },
-      "id": "5e190501-7ae1-495c-9b45-5ec3dc6aee36",
+      "id": "20f51478-5020-4b77-bb0f-445e90373a9b",
       "name": "Mandar archivo",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1540,
-        260
+        1984,
+        528
       ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "",
-          "name": "Cliente - WhatsApp (dev)"
+          "name": "Cliente - WhatsApp"
         }
-      },
-      "webhookId": null
+      }
     },
     {
       "parameters": {
@@ -390,39 +376,105 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'text', text: { body: 'Tuve un problema para resolver tu pedido. Ya le avisé a Ignacio; probá de nuevo en un rato.', preview_url: false } }) }}",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalizar').first().json.to, type: 'text', text: { body: 'Tuve un problema para resolver tu pedido. Ya avisé al administrador; probá de nuevo en un rato.', preview_url: false } }) }}",
         "options": {}
       },
-      "id": "d69fac78-5496-48a0-adb4-27111d120e69",
+      "id": "281bc421-9c30-449f-8f87-be4221010d3f",
       "name": "Disculpa",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        880,
-        400
+        1328,
+        672
       ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "",
-          "name": "Cliente - WhatsApp (dev)"
+          "name": "Cliente - WhatsApp"
         }
-      },
-      "webhookId": null
+      }
     },
     {
       "parameters": {
-        "errorType": "errorMessage",
         "errorMessage": "={{ 'Falló el núcleo. trace_id ' + $('Normalizar').first().json.trace_id }}"
       },
-      "id": "ac4dede4-58d9-4a38-aeb4-3bb031c57a02",
+      "id": "07c14253-dc32-41f1-b5f2-93043dfb3320",
       "name": "Fallo del núcleo",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
-        1100,
-        400
+        1552,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "binaryData": true,
+        "dataPropertyName": "firma_calculada"
+      },
+      "name": "Firmar",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        224,
+        464
       ],
-      "webhookId": null
+      "id": "ebeae29a-6a2d-4904-8f14-8cbf9a249d0c",
+      "notesInFlow": false,
+      "credentials": {
+        "crypto": {
+          "id": "",
+          "name": "Cliente - Meta app secret"
+        }
+      },
+      "notes": "Meta firma cada POST con el App Secret de la app (HMAC-SHA256 del cuerpo crudo, header X-Hub-Signature-256). El secreto vive en la credencial, no en el JSON."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "694a0c19-9f6d-4ff4-a83b-4b671a64f05d",
+              "leftValue": "={{ 'sha256=' + $json.firma_calculada }}",
+              "rightValue": "={{ $json.headers['x-hub-signature-256'] || '' }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "¿Firma válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        464
+      ],
+      "id": "75baaf1b-7d91-42af-a8be-c47143ba678a"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Firma de Meta inválida en el canal WhatsApp: el pedido se descartó. Si llegan todos así, revisar el App Secret de la credencial. Header: ' + ($json.headers['x-hub-signature-256'] || '(sin firma)') }}"
+      },
+      "name": "Firma inválida",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        672,
+        672
+      ],
+      "id": "7cf75d2f-f879-4819-ab72-dae05ee3b527"
     }
   ],
   "connections": {
@@ -441,7 +493,7 @@
       "main": [
         [
           {
-            "node": "Normalizar",
+            "node": "Firmar",
             "type": "main",
             "index": 0
           }
@@ -568,11 +620,39 @@
           }
         ]
       ]
+    },
+    "Firmar": {
+      "main": [
+        [
+          {
+            "node": "¿Firma válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Firma válida?": {
+      "main": [
+        [
+          {
+            "node": "Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Firma inválida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1",
-    "timezone": "America/Argentina/Buenos_Aires"
+    "executionOrder": "v1"
   },
   "active": false,
   "pinData": {},
