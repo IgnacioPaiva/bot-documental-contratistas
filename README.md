@@ -166,7 +166,7 @@ arreglo. Algunos ejemplos:
 | Red y acceso | Cloudflare Tunnel + Access + DNS | USD 0 |
 | Backups | Cloudflare R2 (UE), cifrado con age | USD 0 (dentro del plan gratuito) |
 | Modelos de IA | Gemini Flash Lite (principal) + Groq `gpt-oss-120b` (respaldo), en el MVP | USD 0 (tiers gratuitos) |
-| Canales | Telegram Bot API · WhatsApp Cloud API (las respuestas a mensajes del usuario no se cobran) | USD 0 |
+| Canales | Telegram Bot API · WhatsApp Cloud API (desde octubre de 2026, las respuestas se cobran a partir de la número 1.001 del mes; un bot interno no llega) | USD 0 |
 | Línea de WhatsApp | Chip prepago usado sólo para verificar el número; nunca se instala la app | recarga mínima cada tanto |
 
 ## Usar la infraestructura
